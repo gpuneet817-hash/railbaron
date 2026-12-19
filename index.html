@@ -1,0 +1,4422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#14213d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Rail Baron: Train Empire</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: rgba(15, 23, 42, 0.86);
+      --panel-solid: #162038;
+      --card: rgba(30, 41, 59, 0.92);
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #f59e0b;
+      --accent-2: #fbbf24;
+      --green: #22c55e;
+      --red: #ef4444;
+      --blue: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --safe-t: env(safe-area-inset-top, 0px);
+      --safe-b: env(safe-area-inset-bottom, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #14213d; color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      touch-action: none;
+    }
+    #game-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+      touch-action: none; cursor: grab;
+    }
+    #game-canvas:active { cursor: grabbing; }
+
+    /* World overlays (station badges, plot signs, floating cash) */
+    #world-overlays {
+      position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4;
+    }
+    .world-badge {
+      position: absolute; transform: translate(-50%, -100%);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      border-radius: 999px; padding: 3px 9px;
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      display: flex; align-items: center; gap: 5px;
+      pointer-events: none;
+    }
+    .world-badge .lv-pill {
+      background: var(--accent); color: #111827;
+      border-radius: 999px; padding: 1px 6px; font-size: 10px; font-weight: 800;
+    }
+    .world-badge.plot-locked {
+      pointer-events: auto; cursor: pointer;
+      border-color: rgba(248, 113, 113, 0.75);
+      background: rgba(127, 29, 29, 0.88);
+      color: #fee2e2;
+      animation: pulseBadge 2s ease-in-out infinite;
+    }
+    .world-badge.plot-locked .lv-pill { background: #fbbf24; color: #111827; }
+    @keyframes pulseBadge {
+      0%, 100% { transform: translate(-50%, -100%) scale(1); }
+      50% { transform: translate(-50%, -100%) scale(1.06); }
+    }
+    .cash-float {
+      position: absolute; transform: translate(-50%, -50%);
+      color: #4ade80; font-weight: 900; font-size: 18px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.85), 0 0 12px rgba(34,197,94,0.45);
+      pointer-events: none; animation: floatUp 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      z-index: 6;
+    }
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.7); }
+      18% { opacity: 1; transform: translate(-50%, -70%) scale(1.12); }
+      100% { opacity: 0; transform: translate(-50%, -210%) scale(0.95); }
+    }
+
+    /* Top HUD */
+    #hud-top {
+      position: fixed; top: calc(8px + var(--safe-t));
+      left: calc(8px + env(safe-area-inset-left, 0px));
+      right: calc(8px + env(safe-area-inset-right, 0px));
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 6px;
+      z-index: 10; pointer-events: none;
+    }
+    #hud-top > * { pointer-events: auto; }
+    .cash-card {
+      background: var(--panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 6px 12px; min-width: 126px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.32);
+    }
+    .cash-val {
+      font-size: 22px; font-weight: 900; line-height: 1.05;
+      color: var(--accent-2); letter-spacing: -0.02em;
+    }
+    .cash-sub {
+      font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .boost-pill {
+      color: #4ade80; font-weight: 800;
+    }
+    .top-actions {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end;
+    }
+    .hud-btn {
+      border: 1px solid var(--border); background: var(--panel); backdrop-filter: blur(10px);
+      color: var(--text); border-radius: 12px; padding: 7px 10px; min-height: 38px;
+      font-size: 12px; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.28);
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .hud-btn:active { transform: scale(0.94); }
+    .hud-btn.ad-btn {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      border-color: rgba(255,255,255,0.3); color: #fff;
+    }
+    .hud-btn.ad-btn.active {
+      background: linear-gradient(135deg, #16a34a, #059669);
+    }
+    .icon-btn { width: 38px; height: 38px; padding: 0; justify-content: center; font-size: 16px; position: relative; }
+    .notif-dot {
+      position: absolute; top: 3px; right: 3px; width: 9px; height: 9px;
+      border-radius: 999px; background: #ef4444; border: 1.5px solid #0f172a;
+      display: none;
+    }
+    .notif-dot.show { display: block; }
+    .sub-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 10px;
+    }
+    .sub-tab {
+      background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+      color: #cbd5e1; border-radius: 10px; padding: 7px 4px; font-size: 11px; font-weight: 800;
+      cursor: pointer;
+    }
+    .sub-tab.on { background: var(--accent); color: #111827; border-color: var(--accent-2); }
+    .prog-bar {
+      width: 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.1);
+      overflow: hidden; margin-top: 5px;
+    }
+    .prog-fill {
+      height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b, #4ade80);
+    }
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+    }
+    .stat-tile {
+      background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 10px 12px;
+    }
+    .stat-lbl { font-size: 10px; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 17px; font-weight: 900; color: var(--text); margin-top: 2px; }
+    .prestige-box {
+      border-radius: 13px; padding: 10px 12px; margin-bottom: 8px; font-size: 12px; line-height: 1.4;
+    }
+    .prestige-box.keep { background: rgba(22, 163, 74, 0.14); border: 1px solid rgba(74, 222, 128, 0.35); color: #dcfce7; }
+    .prestige-box.reset { background: rgba(220, 38, 38, 0.14); border: 1px solid rgba(248, 113, 113, 0.35); color: #fee2e2; }
+    .gem-chip { color: #a78bfa; }
+
+    /* Sub-bar: FPS + world pill + Follow camera */
+    #hud-sub {
+      position: fixed; top: calc(70px + var(--safe-t));
+      left: calc(8px + env(safe-area-inset-left, 0px));
+      right: calc(8px + env(safe-area-inset-right, 0px));
+      display: flex; justify-content: space-between; align-items: center; gap: 4px;
+      z-index: 9; pointer-events: none;
+    }
+    #hud-sub > * { pointer-events: auto; }
+    .mini-chip {
+      background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700;
+      color: #cbd5e1; backdrop-filter: blur(6px);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .follow-toggle {
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .follow-toggle.on {
+      background: rgba(14, 165, 233, 0.9); border-color: #7dd3fc; color: #fff;
+    }
+    .fps-badge { font-variant-numeric: tabular-nums; }
+
+    /* Bottom Dock */
+    #dock {
+      position: fixed; bottom: calc(8px + var(--safe-b));
+      left: calc(8px + env(safe-area-inset-left, 0px));
+      right: calc(8px + env(safe-area-inset-right, 0px));
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+      z-index: 25;
+    }
+    .dock-btn {
+      border: 1px solid var(--border); background: var(--panel); backdrop-filter: blur(12px);
+      color: var(--text); border-radius: 14px; padding: 8px 4px 7px;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.01em; cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .dock-btn .di { font-size: 18px; line-height: 1; }
+    .dock-btn.active {
+      border-color: var(--accent); background: rgba(30, 41, 59, 0.96); color: var(--accent-2);
+    }
+    .dock-btn:active { transform: scale(0.95); }
+
+    /* Bottom Sheet */
+    #sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.45);
+      z-index: 18; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    #sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    #sheet {
+      position: fixed; left: 0; right: 0; bottom: 0; max-height: 66vh;
+      background: var(--panel-solid); border-top: 1px solid var(--border);
+      border-radius: 22px 22px 0 0; z-index: 20;
+      transform: translateY(105%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex; flex-direction: column;
+      box-shadow: 0 -10px 36px rgba(0,0,0,0.48);
+      padding-bottom: calc(76px + var(--safe-b));
+      pointer-events: none;
+    }
+    #sheet.open { transform: translateY(0); pointer-events: auto; }
+    .sheet-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .sheet-title { font-size: 16px; font-weight: 900; }
+    .sheet-close {
+      background: rgba(255,255,255,0.1); border: none; color: #fff;
+      width: 32px; height: 32px; border-radius: 999px; font-size: 16px; cursor: pointer;
+    }
+    .sheet-body {
+      padding: 10px 14px 14px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    .sec-label {
+      font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase;
+      letter-spacing: 0.06em; margin: 10px 2px 6px;
+    }
+    .item-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 12px; margin-bottom: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .item-info { min-width: 0; flex: 1; }
+    .item-name { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+    .item-desc { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+    .tag {
+      font-size: 10px; padding: 1px 6px; border-radius: 999px; font-weight: 800;
+      background: rgba(56,189,248,0.18); color: #7dd3fc;
+    }
+    .tag.owned { background: rgba(34,197,94,0.2); color: #4ade80; }
+    .buy-btn {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      border: none; color: #111827; font-weight: 900; font-size: 12px;
+      padding: 9px 12px; border-radius: 11px; min-width: 84px; cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease, filter 0.15s ease;
+    }
+    .buy-btn:active:not(:disabled),
+    .btn-lg:active:not(:disabled),
+    .paint-card:active,
+    .qual-pill:active { transform: scale(0.93); }
+    .buy-btn:not(:disabled):not(.secondary):not(.active-btn) {
+      animation: affordableGlow 2.1s ease-in-out infinite;
+    }
+    @keyframes affordableGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.25), 0 3px 10px rgba(245, 158, 11, 0.35); }
+      50% { box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.45), 0 4px 16px rgba(251, 191, 36, 0.55); }
+    }
+    .buy-btn:disabled {
+      background: rgba(100,116,139,0.22); color: #64748b; cursor: not-allowed;
+      opacity: 0.45; filter: saturate(0.35); box-shadow: none;
+    }
+    .buy-btn.secondary {
+      background: rgba(56,189,248,0.22); color: #e0f2fe; border: 1px solid rgba(56,189,248,0.4);
+    }
+    .buy-btn.active-btn {
+      background: linear-gradient(135deg, #22c55e, #16a34a); color: #052e16;
+    }
+    .world-badge.plot-locked.affordable {
+      border-color: #fde047;
+      box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.4), 0 4px 14px rgba(245, 158, 11, 0.55);
+    }
+    .cash-val.cash-bump {
+      animation: cashBump 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes cashBump {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.13); color: #fef08a; }
+      100% { transform: scale(1); }
+    }
+    #fx-pulse {
+      position: fixed; inset: 0; pointer-events: none; z-index: 15;
+      opacity: 0; background: radial-gradient(circle at center, rgba(251,191,36,0) 42%, rgba(251,191,36,0.55) 100%);
+    }
+    #fx-pulse.pulse-buy {
+      animation: screenPulse 0.34s ease-out forwards;
+    }
+    #fx-pulse.pulse-upgrade {
+      background: radial-gradient(circle at center, rgba(56,189,248,0) 40%, rgba(56,189,248,0.6) 100%);
+      animation: screenPulse 0.42s ease-out forwards;
+    }
+    @keyframes screenPulse {
+      0% { opacity: 0; transform: scale(0.985); }
+      25% { opacity: 0.42; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.01); }
+    }
+    /* First-time tutorial hint card & dock highlight */
+    #tutorial-hint {
+      position: fixed; left: 12px; right: 12px; bottom: calc(76px + var(--safe-b));
+      z-index: 28; display: none;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1.5px solid var(--accent-2);
+      border-radius: 16px; padding: 11px 13px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 18px rgba(251,191,36,0.28);
+      align-items: center; justify-content: space-between; gap: 10px;
+    }
+    #tutorial-hint.open { display: flex; }
+    .tut-body { min-width: 0; flex: 1; }
+    .tut-step { font-size: 10px; font-weight: 900; color: var(--accent-2); text-transform: uppercase; letter-spacing: 0.06em; }
+    .tut-msg { font-size: 13px; font-weight: 700; color: #f8fafc; margin-top: 2px; line-height: 1.25; }
+    .tut-actions { display: flex; gap: 5px; flex-shrink: 0; }
+    .tut-btn {
+      border: none; border-radius: 10px; padding: 7px 10px; font-size: 11px; font-weight: 900; cursor: pointer;
+    }
+    .tut-btn.skip { background: rgba(255,255,255,0.12); color: #cbd5e1; }
+    .tut-btn.next { background: var(--accent); color: #111827; }
+    .dock-btn.tut-target {
+      border-color: #fde047;
+      animation: tutRing 1.15s ease-in-out infinite;
+    }
+    @keyframes tutRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(253, 224, 71, 0.75); transform: scale(1); }
+      50% { box-shadow: 0 0 0 5px rgba(253, 224, 71, 0.12); transform: scale(1.05); }
+    }
+    .paint-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+    }
+    .paint-card {
+      background: var(--card); border: 2px solid var(--border); border-radius: 14px;
+      padding: 12px; cursor: pointer; text-align: left; color: var(--text);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .paint-card.selected { border-color: var(--accent-2); }
+    .swatch {
+      width: 34px; height: 34px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.4);
+      flex-shrink: 0;
+    }
+
+    /* Modals */
+    .modal-wrap {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-wrap.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 370px; background: #162038;
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 22px;
+      padding: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+      max-height: 88vh; overflow-y: auto;
+    }
+    .modal-title { font-size: 20px; font-weight: 900; margin: 0 0 6px; text-align: center; }
+    .modal-sub { font-size: 13px; color: #cbd5e1; text-align: center; margin: 0 0 14px; line-height: 1.4; }
+    .modal-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .modal-row { display: flex; gap: 8px; }
+    .btn-lg {
+      width: 100%; border: none; border-radius: 13px; padding: 12px 16px;
+      font-size: 14px; font-weight: 900; cursor: pointer;
+    }
+    .btn-primary { background: linear-gradient(135deg, #fbbf24, #d97706); color: #111827; }
+    .btn-green { background: linear-gradient(135deg, #4ade80, #16a34a); color: #052e16; }
+    .btn-ghost { background: rgba(255,255,255,0.1); color: #f8fafc; }
+    .btn-danger { background: rgba(239,68,68,0.22); border: 1px solid rgba(239,68,68,0.55); color: #fecaca; }
+
+    /* Daily grid */
+    .daily-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px;
+    }
+    .daily-day {
+      background: rgba(30,41,59,0.9); border: 1px solid var(--border); border-radius: 12px;
+      padding: 8px 4px; text-align: center; font-size: 11px;
+    }
+    .daily-day.today { border-color: var(--accent-2); background: rgba(245,158,11,0.2); }
+    .daily-day.claimed { opacity: 0.55; }
+    .daily-day.big { grid-column: span 2; }
+    .daily-day .dd-amt { font-weight: 900; color: var(--accent-2); font-size: 13px; margin-top: 3px; }
+
+    /* Story panel */
+    .story-art {
+      width: 100%; height: 165px; border-radius: 16px; overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.14); margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .story-dots {
+      display: flex; justify-content: center; gap: 6px; margin: 10px 0 4px;
+    }
+    .story-dot {
+      width: 8px; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.22);
+    }
+    .story-dot.on { width: 22px; background: var(--accent-2); }
+
+    /* Settings */
+    .set-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08);
+      font-size: 14px; font-weight: 700;
+    }
+    .qual-pills { display: flex; gap: 5px; }
+    .qual-pill {
+      padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .qual-pill.on { background: var(--accent); color: #111827; border-color: var(--accent-2); }
+    .vol-wrap { display: flex; align-items: center; gap: 8px; }
+    .vol-slider {
+      width: 112px; accent-color: var(--accent); cursor: pointer;
+      height: 6px; border-radius: 999px;
+    }
+    .vol-val { font-size: 11px; color: var(--muted); min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* Fake ad countdown */
+    .ad-timer-ring {
+      width: 92px; height: 92px; border-radius: 999px; margin: 10px auto;
+      border: 6px solid rgba(251,191,36,0.25); border-top-color: var(--accent-2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 32px; font-weight: 900; color: var(--accent-2);
+      animation: spinSlow 1.4s linear infinite;
+    }
+    .ad-timer-num { animation: none; }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+
+    /* Toast */
+    #toast {
+      position: fixed; top: calc(104px + var(--safe-t)); left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(251,191,36,0.5);
+      color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      z-index: 60; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+      white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toast.show { opacity: 1; }
+
+    /* Persistent SW update toast */
+    #update-toast {
+      position: fixed; top: calc(108px + var(--safe-t)); left: 50%; transform: translateX(-50%);
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      border: 1px solid #7dd3fc; color: #fff;
+      padding: 9px 15px; border-radius: 999px; font-size: 12px; font-weight: 800;
+      z-index: 65; display: none; cursor: pointer;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.45);
+      white-space: nowrap;
+    }
+    #update-toast.show { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* WebGL unavailable error screen */
+    #webgl-error {
+      position: fixed; inset: 0; z-index: 120; display: none;
+      background: radial-gradient(circle at 50% 35%, #1e3a5f, #0b1224 72%);
+      flex-direction: column; align-items: center; justify-content: center;
+      padding: 28px; text-align: center;
+    }
+    #webgl-error.open { display: flex; }
+
+    /* Small-phone & short-screen responsive polish (360x640, notches) */
+    @media (max-width: 390px) {
+      .cash-card { min-width: 108px; padding: 5px 9px; }
+      .cash-val { font-size: 19px; }
+      .hud-btn { padding: 6px 8px; font-size: 11px; min-height: 36px; }
+      .icon-btn { width: 36px; height: 36px; }
+      .mini-chip { padding: 3px 7px; font-size: 10px; gap: 3px; }
+      #hud-sub { top: calc(66px + var(--safe-t)); }
+      .dock-btn { padding: 7px 2px 6px; font-size: 9.5px; }
+      .world-badge { font-size: 10px; padding: 2px 7px; }
+    }
+    @media (max-height: 680px) {
+      #sheet { max-height: 62vh; }
+      .story-art { height: 132px; }
+    }
+
+    /* Loading screen */
+    #loading-screen {
+      position: fixed; inset: 0; z-index: 100;
+      background: radial-gradient(circle at 50% 35%, #1e3a5f, #0b1224 72%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; transition: opacity 0.35s ease;
+    }
+    #loading-screen.hidden { opacity: 0; pointer-events: none; }
+    .load-logo { font-size: 56px; margin-bottom: 10px; filter: drop-shadow(0 8px 20px rgba(0,0,0,0.45)); }
+    .load-title { font-size: 28px; font-weight: 900; letter-spacing: -0.02em; }
+    .load-sub { font-size: 13px; color: #94a3b8; margin: 4px 0 22px; }
+    .load-bar {
+      width: 240px; height: 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.12); overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    .load-fill {
+      height: 100%; width: 5%; border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b, #fde047);
+      transition: width 0.2s ease;
+    }
+    .load-status { font-size: 11px; color: #cbd5e1; margin-top: 10px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="world-overlays"></div>
+  <div id="fx-pulse"></div>
+
+  <!-- Loading screen -->
+  <div id="loading-screen">
+    <div class="load-logo">🚂</div>
+    <div class="load-title">Rail Baron</div>
+    <div class="load-sub">Train Empire</div>
+    <div class="load-bar"><div class="load-fill" id="load-fill"></div></div>
+    <div class="load-status" id="load-status">Starting engine…</div>
+  </div>
+
+  <!-- Top HUD -->
+  <div id="hud-top">
+    <div class="cash-card">
+      <div class="cash-val" id="hud-cash">$120</div>
+      <div class="cash-sub">
+        <span id="hud-rate">$0/s</span>
+        <span class="boost-pill" id="hud-boost" style="display:none">×2</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="hud-btn ad-btn" id="btn-x2" type="button">▶ ×2</button>
+      <button class="hud-btn icon-btn" id="btn-empire" type="button" aria-label="Empire">🏆<span class="notif-dot" id="empire-dot"></span></button>
+      <button class="hud-btn icon-btn" id="btn-settings" type="button" aria-label="Settings">⚙️</button>
+    </div>
+  </div>
+
+  <!-- Sub HUD -->
+  <div id="hud-sub">
+    <div style="display:flex;gap:5px;align-items:center;">
+      <span class="mini-chip" id="hud-world">🌵 Red Mesa</span>
+      <span class="mini-chip gem-chip" id="hud-gems">💎 0</span>
+      <span class="mini-chip fps-badge" id="hud-fps">-- FPS</span>
+    </div>
+    <button class="mini-chip follow-toggle" id="btn-follow" type="button">🎯 Follow</button>
+  </div>
+
+  <!-- Bottom Dock -->
+  <nav id="dock">
+    <button class="dock-btn" data-sheet="shop" type="button"><span class="di">🚆</span><span>Trains</span></button>
+    <button class="dock-btn" data-sheet="upgrades" type="button"><span class="di">⚡</span><span>Upgrades</span></button>
+    <button class="dock-btn" data-sheet="plots" type="button"><span class="di">🏗️</span><span>Plots</span></button>
+    <button class="dock-btn" data-sheet="paint" type="button"><span class="di">🎨</span><span>Paint</span></button>
+    <button class="dock-btn" data-sheet="map" type="button"><span class="di">🗺️</span><span>Map</span></button>
+  </nav>
+
+  <!-- Bottom Sheet -->
+  <div id="sheet-backdrop"></div>
+  <section id="sheet" aria-label="Menu">
+    <div class="sheet-head">
+      <div class="sheet-title" id="sheet-title">Trains</div>
+      <button class="sheet-close" id="sheet-close" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="sheet-body" id="sheet-body"></div>
+  </section>
+
+  <!-- Daily Reward Modal -->
+  <div class="modal-wrap" id="modal-daily">
+    <div class="modal-card">
+      <h2 class="modal-title">🎁 Daily Reward</h2>
+      <p class="modal-sub" id="daily-sub">Day 1 login bonus is ready!</p>
+      <div class="daily-grid" id="daily-grid"></div>
+      <div class="modal-actions">
+        <button class="btn-lg btn-primary" id="btn-daily-claim" type="button">Claim Reward</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Story Modal -->
+  <div class="modal-wrap" id="modal-story">
+    <div class="modal-card">
+      <div class="story-art" id="story-art"></div>
+      <h2 class="modal-title" id="story-title">Chapter 1</h2>
+      <p class="modal-sub" id="story-text"></p>
+      <div class="story-dots" id="story-dots"></div>
+      <div class="modal-actions">
+        <div class="modal-row">
+          <button class="btn-lg btn-ghost" id="btn-story-skip" type="button" style="flex:0.8">Skip</button>
+          <button class="btn-lg btn-primary" id="btn-story-next" type="button" style="flex:1.2">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offline Earnings Modal -->
+  <div class="modal-wrap" id="modal-offline">
+    <div class="modal-card">
+      <h2 class="modal-title">👋 Welcome back!</h2>
+      <p class="modal-sub" id="offline-sub">Your trains kept hauling cargo while you were away.</p>
+      <div style="text-align:center;font-size:34px;font-weight:900;color:#4ade80;margin:8px 0;" id="offline-amt">+$0</div>
+      <div class="modal-actions">
+        <button class="btn-lg btn-green" id="btn-offline-double" type="button">Double it (watch ad)</button>
+        <button class="btn-lg btn-primary" id="btn-offline-claim" type="button">Claim</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fake Rewarded Ad Modal (replace easily with real Ad SDK) -->
+  <div class="modal-wrap" id="modal-ad">
+    <div class="modal-card" style="text-align:center;">
+      <h2 class="modal-title">📺 Rewarded Ad</h2>
+      <p class="modal-sub" id="ad-sub">Sponsored preview — reward unlocks in…</p>
+      <div style="position:relative;width:92px;height:92px;margin:10px auto;">
+        <div class="ad-timer-ring" style="margin:0;"></div>
+        <div id="ad-countdown" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:900;color:#fbbf24;">3</div>
+      </div>
+      <p style="font-size:11px;color:#64748b;margin:8px 0 0;">Placeholder timer (AD_FAKE_SEC = 3)</p>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-wrap" id="modal-settings">
+    <div class="modal-card">
+      <h2 class="modal-title">⚙️ Settings</h2>
+      <div class="set-row">
+        <span>Sound Effects</span>
+        <button class="qual-pill on" id="btn-toggle-sound" type="button">On</button>
+      </div>
+      <div class="set-row">
+        <span>Background Music</span>
+        <button class="qual-pill on" id="btn-toggle-music" type="button">On</button>
+      </div>
+      <div class="set-row">
+        <span>Music Volume</span>
+        <div class="vol-wrap">
+          <input class="vol-slider" id="input-music-vol" type="range" min="0" max="100" step="5" value="35" aria-label="Music volume" />
+          <span class="vol-val" id="music-vol-label">35%</span>
+        </div>
+      </div>
+      <div class="set-row">
+        <span>Graphics Quality</span>
+        <div class="qual-pills">
+          <button class="qual-pill" data-q="0" type="button">Low</button>
+          <button class="qual-pill" data-q="1" type="button">Med</button>
+          <button class="qual-pill" data-q="2" type="button">High</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <span>Haptic Feedback</span>
+        <button class="qual-pill on" id="btn-toggle-haptics" type="button">On</button>
+      </div>
+      <div class="set-row">
+        <span>Day/Night Cycle</span>
+        <button class="qual-pill on" id="btn-toggle-daynight" type="button">On</button>
+      </div>
+      <div class="set-row">
+        <span>Follow Camera</span>
+        <button class="qual-pill" id="btn-settings-follow" type="button">Off</button>
+      </div>
+      <div class="set-row" style="border-bottom:none;">
+        <span>Save Data</span>
+        <button class="qual-pill" id="btn-save-now" type="button">Save Now</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-lg btn-danger" id="btn-reset-progress" type="button">Reset Progress</button>
+        <button class="btn-lg btn-primary" id="btn-settings-close" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empire Rebirth (Prestige) Confirmation Modal -->
+  <div class="modal-wrap" id="modal-prestige">
+    <div class="modal-card">
+      <h2 class="modal-title">♻️ Empire Rebirth</h2>
+      <p class="modal-sub" id="prestige-modal-sub">Trade this run for permanent Empire Points (+25% income each).</p>
+      <div class="prestige-box keep">
+        <strong>KEPT PERMANENTLY:</strong><br/>
+        • Empire Points (+<span id="prestige-gain-txt">0</span> new!) &amp; bonus %<br/>
+        • Gems, Achievements &amp; Lifetime Stats<br/>
+        • Paint colors, Daily cycle, Story &amp; Settings
+      </div>
+      <div class="prestige-box reset">
+        <strong>RESET FOR NEW RUN:</strong><br/>
+        • Cash, Locomotives (back to Iron Pioneer) &amp; Wagons<br/>
+        • Upgrades, Station Levels &amp; Unlocked Plots<br/>
+        • Returns to Red Mesa (Nova Metroplex re-locks)
+      </div>
+      <div class="modal-actions">
+        <button class="btn-lg btn-primary" id="btn-prestige-confirm" type="button">Confirm Rebirth</button>
+        <button class="btn-lg btn-ghost" id="btn-prestige-cancel" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tutorial-hint" role="dialog" aria-label="Tutorial">
+    <div class="tut-body">
+      <div class="tut-step" id="tut-step">Tip 1 of 5</div>
+      <div class="tut-msg" id="tut-msg">Tap Trains to buy a locomotive or wagon.</div>
+    </div>
+    <div class="tut-actions">
+      <button class="tut-btn skip" id="btn-tut-skip" type="button">Skip</button>
+      <button class="tut-btn next" id="btn-tut-next" type="button">Next</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <button id="update-toast" type="button">🔄 New version available, tap to reload</button>
+
+  <div id="webgl-error" role="alert">
+    <div style="font-size:52px;margin-bottom:10px;">⚠️</div>
+    <h2 style="margin:0 0 8px;font-size:22px;font-weight:900;">WebGL Unavailable</h2>
+    <p style="margin:0 0 18px;font-size:13px;color:#cbd5e1;max-width:300px;line-height:1.45;">
+      Rail Baron needs WebGL 3D graphics to run. Please enable hardware acceleration or try a modern browser.
+    </p>
+    <button class="btn-lg btn-primary" style="max-width:200px;" type="button" onclick="location.reload()">Reload</button>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+   * 1. CONSTANTS, DATA CATALOGS & CONFIG
+   * ========================================================================= */
+  const SAVE_KEY = 'railbaron_save_v1';
+  const SAVE_VERSION = 2;
+  const SAVE_INTERVAL_MS = 5000;
+  const PRESTIGE_MILESTONE = 10000;
+  const EMPIRE_POINT_BONUS = 0.25; // +25% permanent income per Empire Point
+  const AD_FAKE_SEC = 3; // Placeholder rewarded-ad timer; swap in real ad SDK in showRewardedAd().
+  const AD_BOOST_DURATION_SEC = 120;
+  const OFFLINE_MIN_SEC = 15;
+  const OFFLINE_MAX_SEC = 8 * 3600;
+  const WORLD2_UNLOCK_COST = 1500;
+
+  // Exactly 21 model slots: 17 GLB assets + 4 box fallbacks.
+  const MODEL_SLOTS = [
+    'locomotive_steam', 'locomotive_freight', 'locomotive_diesel',
+    'locomotive_electric', 'locomotive_bullet', 'locomotive_nova',
+    'wagon_flat', 'wagon_box', 'wagon_tank',
+    'tree', 'pine_tree', 'bridge', 'rock', 'cactus', 'fence', 'street_lamp', 'car',
+    'station_desert', 'station_city', 'house', 'horse'
+  ];
+  const FALLBACK_ONLY_SLOTS = new Set(['station_desert', 'station_city', 'house', 'horse']);
+  // World 2 / late-game GLBs lazy-loaded on demand to cut cold boot transfer size (~370 KB saved)
+  const LAZY_WORLD2_SLOTS = new Set(['locomotive_electric', 'locomotive_bullet', 'locomotive_nova', 'pine_tree']);
+
+  // Per-model target max dimension (world units) & yaw rotation (radians).
+  // Verified against Kenney GLB bounding boxes & +Z nose profiles (Stage 4).
+  const ASSET_SIZE = {
+    locomotive_steam: 4.3,
+    locomotive_freight: 4.4,
+    locomotive_diesel: 4.2,
+    locomotive_electric: 4.2,
+    locomotive_bullet: 4.6,
+    locomotive_nova: 4.5,
+    wagon_flat: 3.4,
+    wagon_box: 3.4,
+    wagon_tank: 3.4,
+    tree: 4.0,
+    pine_tree: 4.6,
+    bridge: 9.6,
+    rock: 3.0,
+    cactus: 2.9,
+    fence: 3.0,
+    street_lamp: 3.2,
+    car: 2.5
+  };
+  const MODEL_YAW = {
+    locomotive_steam: 0,
+    locomotive_freight: 0,
+    locomotive_diesel: 0,
+    locomotive_electric: 0,
+    locomotive_bullet: 0,
+    locomotive_nova: 0,
+    wagon_flat: 0,
+    wagon_box: 0,
+    wagon_tank: 0,
+    tree: 0,
+    pine_tree: 0,
+    bridge: 0,
+    rock: 0,
+    cactus: 0,
+    fence: 0,
+    street_lamp: 0,
+    car: 0
+  };
+
+  const LOCO_CATALOG = [
+    { id: 'steam',    model: 'locomotive_steam',    name: 'Iron Pioneer',    desc: 'Classic coal steamer with heavy puffs.',   cost: 0,      speed: 10.5, capacity: 12, incomeMul: 1.0,  smoke: 'steam',  color: 0xb91c1c },
+    { id: 'freight',  model: 'locomotive_freight',  name: 'Canyon Hauler',   desc: 'Torquey heavy freighter built for hills.', cost: 280,    speed: 11.4, capacity: 20, incomeMul: 1.8,  smoke: 'diesel', color: 0xd97706 },
+    { id: 'diesel',   model: 'locomotive_diesel',   name: 'Dust Runner',     desc: 'Twin-cab diesel with steady power.',       cost: 850,    speed: 12.8, capacity: 28, incomeMul: 3.0,  smoke: 'diesel', color: 0x0284c7 },
+    { id: 'electric', model: 'locomotive_electric', name: 'Volt Line',       desc: 'Clean overhead-electric commuter.',        cost: 2200,   speed: 14.5, capacity: 38, incomeMul: 4.8,  smoke: 'none',   color: 0x16a34a },
+    { id: 'bullet',   model: 'locomotive_bullet',   name: 'Comet Express',   desc: 'Aerodynamic high-speed arrow.',            cost: 6000,   speed: 17.5, capacity: 52, incomeMul: 8.2,  smoke: 'none',   color: 0xe2e8f0 },
+    { id: 'nova',     model: 'locomotive_nova',     name: 'Nova Maglev',     desc: 'Flagship Metroplex hyper-locomotive.',     cost: 15000,  speed: 20.5, capacity: 75, incomeMul: 14.0, smoke: 'none',   color: 0x7c3aed }
+  ];
+
+  const WAGON_CATALOG = [
+    { id: 'flat', model: 'wagon_flat', name: 'Timber Flatcar', desc: 'Open deck hauling crates & logs.',       baseCost: 90,  capAdd: 8,  incAdd: 0.25, cargoType: 'crates' },
+    { id: 'box',  model: 'wagon_box',  name: 'Freight Boxcar', desc: 'Weatherproof car for valuable goods.',   baseCost: 220, capAdd: 16, incAdd: 0.50, cargoType: 'boxes' },
+    { id: 'tank', model: 'wagon_tank', name: 'Pressurized Tank', desc: 'Fuel & chemical bulk tanker.',         baseCost: 520, capAdd: 26, incAdd: 0.90, cargoType: 'tank' }
+  ];
+
+  const UPGRADE_CATALOG = [
+    { id: 'speed',    name: 'Traction Motors', desc: '+12% top cruise speed & acceleration per level.', baseCost: 120, growth: 1.55, icon: '🏎️' },
+    { id: 'capacity', name: 'Cargo Bays',      desc: '+20% cargo carried per train stop.',              baseCost: 150, growth: 1.58, icon: '📦' },
+    { id: 'income',   name: 'Route Contracts', desc: '+28% cash payout on every delivery.',             baseCost: 180, growth: 1.62, icon: '💰' }
+  ];
+
+  const PAINT_CATALOG = [
+    { id: 'default', name: 'Heritage',   hex: '#b91c1c', stripe: '#fbbf24', swatch: 'linear-gradient(135deg,#b91c1c 55%,#fbbf24 55%)', tint: null },
+    { id: 'crimson', name: 'Crimson',    hex: '#dc2626', stripe: '#fef2f2', swatch: 'linear-gradient(135deg,#dc2626 55%,#fee2e2 55%)', tint: 0xff6b6b },
+    { id: 'ocean',   name: 'Oceanic',    hex: '#0284c7', stripe: '#e0f2fe', swatch: 'linear-gradient(135deg,#0284c7 55%,#bae6fd 55%)', tint: 0x38bdf8 },
+    { id: 'violet',  name: 'Nova Violet',hex: '#7c3aed', stripe: '#f5d0fe', swatch: 'linear-gradient(135deg,#7c3aed 55%,#e879f9 55%)', tint: 0xc084fc },
+    { id: 'emerald', name: 'Emerald',    hex: '#059669', stripe: '#d1fae5', swatch: 'linear-gradient(135deg,#059669 55%,#6ee7b7 55%)', tint: 0x34d399 },
+    { id: 'gold',    name: 'Barons Gold',hex: '#d97706', stripe: '#fef08a', swatch: 'linear-gradient(135deg,#d97706 55%,#fde047 55%)', tint: 0xfbbf24 }
+  ];
+
+  const DAILY_REWARDS = [120, 260, 480, 820, 1400, 2200, 4000];
+
+  const WORLD_DEFS = {
+    desert: {
+      id: 'desert', name: 'Red Mesa', icon: '🌵', unlockCost: 0,
+      sky: 0xcfe8f7, fog: 0xe6d2b5, fogNear: 95, fogFar: 240,
+      groundColor: 0xd9a76a, groundEdge: 0xb97c46, railBed: 0x8f6b47,
+      waterColor: 0x3b9ab2, hasRiver: true,
+      stationModel: 'station_desert',
+      // Long stadium-oval + scenic canyon curves (starts with 2 stations on a ~155-unit loop)
+      basePoints: [
+        [-30,  0,  16], [-10, 0,  16], [10, 0,  16], [30, 0,  16],
+        [44,   0,  10], [46,  0,   0], [42, 0, -11], [28, 0, -17],
+        [8,    0, -16], [-8,  0, -14], [-26, 0, -17], [-42, 0, -11],
+        [-46,  0,   0], [-42, 0,  11]
+      ],
+      baseStations: [
+        { id: 'st_d1', name: 'Mesa Depot',    hintPt: [0, 0, 16] },
+        { id: 'st_d2', name: 'Canyon Switch', hintPt: [-6, 0, -14] }
+      ],
+      plots: [
+        { id: 'd_east',  name: 'Copper Ridge',  cost: 320,  insertAfter: 4, extraPts: [[57, 0, 8], [62, 0, -2], [55, 0, -13]], signPt: [58, 0, -1], stName: 'Copper Mine' },
+        { id: 'd_north', name: 'Sunburst Gulch',cost: 900,  insertAfter: 8, extraPts: [[14, 0, -29], [0, 0, -34], [-15, 0, -28]], signPt: [0, 0, -30], stName: 'Gulch Yard' },
+        { id: 'd_west',  name: 'Cactus Basin',  cost: 1850, insertAfter: 11, extraPts: [[-57, 0, -10], [-61, 0, 2], [-53, 0, 14]], signPt: [-57, 0, 2], stName: 'Basin Halt' }
+      ],
+      riverZ: { x: 20, width: 8.5, length: 95 },
+      bridgeHint: [20, 0, 16]
+    },
+    city: {
+      id: 'city', name: 'Nova Metroplex', icon: '🏙️', unlockCost: WORLD2_UNLOCK_COST,
+      sky: 0x9ec5eb, fog: 0xb7cde6, fogNear: 95, fogFar: 250,
+      groundColor: 0x475569, groundEdge: 0x334155, railBed: 0x64748b,
+      waterColor: 0x0ea5e9, hasRiver: true,
+      stationModel: 'station_city',
+      basePoints: [
+        [-32, 0,  18], [-12, 0,  18], [12, 0,  18], [32, 0,  18],
+        [45,  0,  12], [48,  0,   0], [45, 0, -12], [30, 0, -18],
+        [10,  0, -18], [-10, 0, -18], [-30, 0, -18], [-45, 0, -12],
+        [-48, 0,   0], [-45, 0,  12]
+      ],
+      baseStations: [
+        { id: 'st_c1', name: 'Central Terminal', hintPt: [0, 0, 18] },
+        { id: 'st_c2', name: 'Harbor Plaza',     hintPt: [0, 0, -18] }
+      ],
+      plots: [
+        { id: 'c_east',  name: 'Tech Spire',    cost: 1200, insertAfter: 4, extraPts: [[60, 0, 10], [64, 0, -2], [58, 0, -14]], signPt: [60, 0, -2], stName: 'Spire Gate' },
+        { id: 'c_north', name: 'Skyline Park',  cost: 2800, insertAfter: 8, extraPts: [[14, 0, -32], [0, 0, -36], [-16, 0, -31]], signPt: [0, 0, -32], stName: 'Skyline Hub' },
+        { id: 'c_west',  name: 'Pier District', cost: 5000, insertAfter: 11, extraPts: [[-58, 0, -12], [-63, 0, 0], [-56, 0, 13]], signPt: [-59, 0, 1], stName: 'Pier Station' }
+      ],
+      riverZ: { x: -22, width: 9.0, length: 100 },
+      bridgeHint: [-22, 0, 18]
+    }
+  };
+
+  const STORY_CHAPTERS = {
+    1: {
+      title: 'Chapter 1: Iron & Dust',
+      panels: [
+        {
+          title: 'A Forgotten Depot',
+          text: 'The desert wind rattles the shutters of Red Mesa Depot. Only one rusted steam locomotive remains on the siding.',
+          bg: 'linear-gradient(160deg,#7c2d12,#ea580c 58%,#fde68a)',
+          emoji: '🏚️', badge: 'ACT I'
+        },
+        {
+          title: 'Fire the Boiler',
+          text: 'With fresh coal and greased rods, the Iron Pioneer breathes life again. Every delivery between Mesa Depot and Canyon Switch earns cash.',
+          bg: 'linear-gradient(160deg,#1e293b,#b45309 65%,#fbbf24)',
+          emoji: '🚂', badge: 'DEPARTURE'
+        },
+        {
+          title: 'Expand the Line',
+          text: 'Locked "Under Construction" plots hide rich mines and yards. Unlock them to extend your steel loop across the canyon.',
+          bg: 'linear-gradient(160deg,#451a03,#b91c1c 60%,#fb923c)',
+          emoji: '🏗️', badge: 'EXPANSION'
+        },
+        {
+          title: 'Haul More Cargo',
+          text: 'Add flatcars, boxcars, and pressurized tankers. Watch them sway through every bend and earn even while you sleep.',
+          bg: 'linear-gradient(160deg,#0f172a,#0369a1 62%,#38bdf8)',
+          emoji: '📦', badge: 'FREIGHT'
+        },
+        {
+          title: 'The Metroplex Beckons',
+          text: 'Build your fortune in Red Mesa, then open the Map sheet to unlock Nova Metroplex — the gleaming electric city of tomorrow!',
+          bg: 'linear-gradient(160deg,#1e1b4b,#6d28d9 60%,#c084fc)',
+          emoji: '🏙️', badge: 'NEXT STOP'
+        }
+      ]
+    },
+    2: {
+      title: 'Chapter 2: Nova Metroplex',
+      panels: [
+        {
+          title: 'Steel & Glass',
+          text: 'Your empire reaches the coast! Nova Metroplex rises with neon avenues, canals, and eager commuters.',
+          bg: 'linear-gradient(160deg,#0c4a6e,#0284c7 60%,#7dd3fc)',
+          emoji: '🌆', badge: 'ACT II'
+        },
+        {
+          title: 'Electric Horizons',
+          text: 'Clean overhead power and streamlined Bullet and Nova engines fly along the straightaways and glide through harbor turns.',
+          bg: 'linear-gradient(160deg,#1e1b4b,#4f46e5 55%,#a78bfa)',
+          emoji: '🚄', badge: 'HIGH SPEED'
+        },
+        {
+          title: 'Parks & Piers',
+          text: 'Expand into Tech Spire, Skyline Park, and Pier District to link the entire metropolis into one unstoppable loop.',
+          bg: 'linear-gradient(160deg,#064e3b,#059669 60%,#6ee7b7)',
+          emoji: '🌉', badge: 'NETWORK'
+        },
+        {
+          title: 'Rail Baron Legacy',
+          text: 'Paint your fleet, stack upgrades, and keep trains rolling across both worlds. The rails never sleep!',
+          bg: 'linear-gradient(160deg,#451a03,#d97706 58%,#fde047)',
+          emoji: '👑', badge: 'EMPIRE'
+        }
+      ]
+    }
+  };
+
+  /* =========================================================================
+   * 1B. PROCEDURAL WEB AUDIO ENGINE (zero external audio files)
+   * ========================================================================= */
+  const AudioEngine = (() => {
+    const MAX_SFX_VOICES = 6;
+    const COOLDOWNS_MS = {
+      chuff: 110,
+      cash: 85,
+      click: 45,
+      whistle: 450,
+      purchase: 120,
+      levelup: 220,
+      build: 200
+    };
+    // Calm Fmaj7 -> Dm7 -> Bbmaj7 -> C6 railway motif at 78 BPM
+    const BEAT_SEC = 60 / 78;
+    const CHORDS = [
+      { pad: [174.61, 220.00, 261.63, 329.63], arp: [523.25, 440.00, 392.00, 440.00] }, // Fmaj7
+      { pad: [146.83, 174.61, 220.00, 261.63], arp: [440.00, 349.23, 392.00, 523.25] }, // Dm7
+      { pad: [116.54, 174.61, 220.00, 293.66], arp: [466.16, 440.00, 349.23, 293.66] }, // Bbmaj7
+      { pad: [130.81, 164.81, 196.00, 220.00], arp: [392.00, 329.63, 392.00, 440.00] }  // C6
+    ];
+
+    let ctx = null;
+    let masterGain = null;
+    let sfxGain = null;
+    let musicGain = null;
+    let noiseBuffer = null;
+    let unlocked = false;
+    let pausedByVisibility = false;
+    let activeVoices = 0;
+    const lastPlayed = {};
+    let musicTimer = null;
+    let nextNoteTime = 0;
+    let musicStep = 0;
+    let lastEvent = '';
+
+    function getMusicTargetGain() {
+      const vol = (state && state.settings && typeof state.settings.musicVolume === 'number')
+        ? Math.max(0, Math.min(1, state.settings.musicVolume))
+        : 0.35;
+      const enabled = !!(state && state.settings && state.settings.music);
+      return (enabled && !pausedByVisibility) ? vol * 0.42 : 0;
+    }
+
+    function syncGains() {
+      if (!ctx || !sfxGain || !musicGain) return;
+      const now = ctx.currentTime;
+      const sfxOn = !!(state && state.settings && state.settings.sound) && !pausedByVisibility;
+      sfxGain.gain.cancelScheduledValues(now);
+      sfxGain.gain.setTargetAtTime(sfxOn ? 0.85 : 0, now, 0.02);
+
+      const mTarget = getMusicTargetGain();
+      musicGain.gain.cancelScheduledValues(now);
+      musicGain.gain.setTargetAtTime(mTarget, now, 0.08);
+    }
+
+    function ensureContext() {
+      if (ctx) return ctx;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try {
+        ctx = new AC();
+        masterGain = ctx.createGain();
+        masterGain.gain.value = 0.9;
+        masterGain.connect(ctx.destination);
+
+        sfxGain = ctx.createGain();
+        sfxGain.gain.value = 0.85;
+        sfxGain.connect(masterGain);
+
+        musicGain = ctx.createGain();
+        musicGain.gain.value = 0;
+        musicGain.connect(masterGain);
+
+        // Precompute reusable 1s white-noise buffer
+        const sr = ctx.sampleRate || 44100;
+        noiseBuffer = ctx.createBuffer(1, sr, sr);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < sr; i++) data[i] = Math.random() * 2 - 1;
+      } catch (e) {
+        ctx = null;
+      }
+      return ctx;
+    }
+
+    function scheduleTone(opts) {
+      if (!ctx || !opts.dest) return;
+      const t0 = opts.t != null ? opts.t : ctx.currentTime;
+      const dur = opts.dur || 0.2;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = opts.type || 'sine';
+      osc.frequency.setValueAtTime(opts.freq, t0);
+      if (opts.freqEnd != null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.freqEnd), t0 + dur);
+      }
+      let outNode = osc;
+      let filter = null;
+      if (opts.filterFreq) {
+        filter = ctx.createBiquadFilter();
+        filter.type = opts.filterType || 'lowpass';
+        filter.frequency.setValueAtTime(opts.filterFreq, t0);
+        if (opts.filterQ) filter.Q.value = opts.filterQ;
+        osc.connect(filter);
+        outNode = filter;
+      }
+      const peak = opts.gain || 0.12;
+      const atk = Math.min(opts.atk || 0.01, dur * 0.45);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(peak, t0 + atk);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      outNode.connect(gain);
+      gain.connect(opts.dest);
+      osc.onended = () => {
+        try { osc.disconnect(); if (filter) filter.disconnect(); gain.disconnect(); } catch (e) {}
+      };
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }
+
+    function scheduleNoise(opts) {
+      if (!ctx || !noiseBuffer || !opts.dest) return;
+      const t0 = opts.t != null ? opts.t : ctx.currentTime;
+      const dur = opts.dur || 0.1;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = opts.filterType || 'bandpass';
+      filter.frequency.setValueAtTime(opts.filterFreq || 500, t0);
+      filter.Q.value = opts.filterQ || 1.2;
+      const gain = ctx.createGain();
+      const peak = opts.gain || 0.12;
+      const atk = Math.min(opts.atk || 0.008, dur * 0.4);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(peak, t0 + atk);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(opts.dest);
+      src.onended = () => {
+        try { src.disconnect(); filter.disconnect(); gain.disconnect(); } catch (e) {}
+      };
+      src.start(t0, Math.random() * 0.4, dur + 0.02);
+    }
+
+    function tryAcquireSfx(eventName, durSec) {
+      if (!state || !state.settings || !state.settings.sound) return false;
+      if (!unlocked || !ctx || pausedByVisibility || ctx.state !== 'running') return false;
+      const nowMs = performance.now();
+      const cd = COOLDOWNS_MS[eventName] || 60;
+      if (lastPlayed[eventName] && (nowMs - lastPlayed[eventName]) < cd) return false;
+      if (activeVoices >= MAX_SFX_VOICES) return false;
+      lastPlayed[eventName] = nowMs;
+      lastEvent = eventName;
+      activeVoices += 1;
+      setTimeout(() => { activeVoices = Math.max(0, activeVoices - 1); }, Math.ceil((durSec + 0.06) * 1000));
+      return true;
+    }
+
+    function tickMusic() {
+      if (!ctx || !unlocked || pausedByVisibility || !state.settings.music || ctx.state !== 'running') return;
+      const lookahead = 0.55;
+      while (nextNoteTime < ctx.currentTime + lookahead) {
+        const chordIdx = Math.floor(musicStep / 4) % CHORDS.length;
+        const beatInBar = musicStep % 4;
+        const chord = CHORDS[chordIdx];
+        const t = nextNoteTime;
+
+        // Soft warm chord pad at start of each bar
+        if (beatInBar === 0) {
+          for (let i = 0; i < chord.pad.length; i++) {
+            scheduleTone({
+              dest: musicGain, t, freq: chord.pad[i], type: 'triangle',
+              dur: BEAT_SEC * 3.85, atk: 0.45, gain: i === 0 ? 0.095 : 0.052,
+              filterType: 'lowpass', filterFreq: 680
+            });
+          }
+        }
+
+        // Gentle sparse melody pluck on beats
+        const arpNote = chord.arp[beatInBar];
+        if (beatInBar !== 2 || (chordIdx % 2 === 0)) {
+          scheduleTone({
+            dest: musicGain, t: t + (beatInBar === 3 ? BEAT_SEC * 0.04 : 0),
+            freq: arpNote, type: 'sine',
+            dur: BEAT_SEC * 1.15, atk: 0.02, gain: 0.085
+          });
+        }
+        // Subtle soft woodblock / distant rail pulse on beat 0 & 2
+        if (beatInBar === 0 || beatInBar === 2) {
+          scheduleNoise({
+            dest: musicGain, t, dur: 0.05, atk: 0.004,
+            filterType: 'bandpass', filterFreq: beatInBar === 0 ? 220 : 310, filterQ: 2.0, gain: 0.03
+          });
+        }
+
+        musicStep = (musicStep + 1) % (CHORDS.length * 4);
+        nextNoteTime += BEAT_SEC;
+      }
+    }
+
+    function startMusicLoop() {
+      if (musicTimer || !unlocked || pausedByVisibility || !state.settings.music || !ctx) return;
+      nextNoteTime = ctx.currentTime + 0.08;
+      musicTimer = setInterval(tickMusic, 320);
+      tickMusic();
+    }
+
+    function stopMusicLoop() {
+      if (musicTimer) {
+        clearInterval(musicTimer);
+        musicTimer = null;
+      }
+    }
+
+    function unlock() {
+      const c = ensureContext();
+      if (!c) return false;
+      unlocked = true;
+      if (!pausedByVisibility && c.state === 'suspended') {
+        c.resume().catch(() => {});
+      }
+      syncGains();
+      if (state && state.settings && state.settings.music && !pausedByVisibility) {
+        startMusicLoop();
+      }
+      return true;
+    }
+
+    function handleVisibility() {
+      pausedByVisibility = document.visibilityState === 'hidden';
+      if (!ctx) return;
+      if (pausedByVisibility) {
+        stopMusicLoop();
+        syncGains();
+        if (ctx.state === 'running') ctx.suspend().catch(() => {});
+      } else if (unlocked) {
+        if (ctx.state === 'suspended') {
+          ctx.resume().then(() => {
+            syncGains();
+            if (state.settings.music) startMusicLoop();
+          }).catch(() => {});
+        } else {
+          syncGains();
+          if (state.settings.music) startMusicLoop();
+        }
+      }
+    }
+
+    function applySettings() {
+      syncGains();
+      if (!unlocked || pausedByVisibility) return;
+      if (state.settings.music) startMusicLoop();
+      else stopMusicLoop();
+    }
+
+    // Procedural SFX implementations
+    function playWhistle(locoId) {
+      if (!tryAcquireSfx('whistle', 0.72)) return;
+      const t = ctx.currentTime;
+      const isSteam = !locoId || locoId === 'steam' || locoId === 'freight';
+      const isDiesel = locoId === 'diesel';
+      if (isSteam) {
+        // Warm dual-tone brass steam whistle with breath hiss
+        scheduleTone({ dest: sfxGain, t, freq: 382, freqEnd: 394, type: 'triangle', dur: 0.62, atk: 0.05, gain: 0.14, filterType: 'lowpass', filterFreq: 1600 });
+        scheduleTone({ dest: sfxGain, t, freq: 482, freqEnd: 496, type: 'sine',     dur: 0.62, atk: 0.05, gain: 0.10 });
+        scheduleNoise({ dest: sfxGain, t, dur: 0.52, atk: 0.06, filterType: 'bandpass', filterFreq: 1900, filterQ: 1.8, gain: 0.045 });
+      } else if (isDiesel) {
+        scheduleTone({ dest: sfxGain, t, freq: 185, type: 'sawtooth', dur: 0.52, atk: 0.03, gain: 0.08, filterType: 'lowpass', filterFreq: 750 });
+        scheduleTone({ dest: sfxGain, t, freq: 233, type: 'triangle', dur: 0.52, atk: 0.03, gain: 0.10 });
+      } else {
+        // Electric / Bullet / Nova clean modern chime-horn
+        scheduleTone({ dest: sfxGain, t, freq: 523.25, type: 'sine', dur: 0.36, atk: 0.02, gain: 0.11 });
+        scheduleTone({ dest: sfxGain, t: t + 0.09, freq: 659.25, type: 'sine', dur: 0.34, atk: 0.02, gain: 0.10 });
+      }
+    }
+
+    function playChuff(locoId, speedRatio = 0.6) {
+      const sr = Math.max(0.15, Math.min(1.6, Number(speedRatio) || 0.6));
+      if (!tryAcquireSfx('chuff', 0.13)) return;
+      const t = ctx.currentTime;
+      const isSteam = !locoId || locoId === 'steam' || locoId === 'freight';
+      const isDiesel = locoId === 'diesel';
+      if (isSteam) {
+        const freq = 340 + sr * 240;
+        scheduleNoise({
+          dest: sfxGain, t, dur: Math.max(0.065, 0.12 - sr * 0.03),
+          atk: 0.008, filterType: 'bandpass', filterFreq: freq, filterQ: 1.15,
+          gain: Math.min(0.11, 0.055 + sr * 0.035)
+        });
+      } else if (isDiesel) {
+        scheduleTone({ dest: sfxGain, t, freq: 56 + sr * 18, freqEnd: 46, type: 'triangle', dur: 0.09, atk: 0.006, gain: 0.07 });
+        scheduleNoise({ dest: sfxGain, t, dur: 0.065, atk: 0.005, filterType: 'lowpass', filterFreq: 260, gain: 0.035 });
+      } else {
+        // Electric / Bullet / Nova subtle rail click-hum
+        scheduleNoise({ dest: sfxGain, t, dur: 0.05, atk: 0.005, filterType: 'bandpass', filterFreq: 980 + sr * 300, filterQ: 2.2, gain: 0.025 });
+      }
+    }
+
+    function playCash() {
+      if (!tryAcquireSfx('cash', 0.34)) return;
+      const t = ctx.currentTime;
+      scheduleTone({ dest: sfxGain, t, freq: 987.77, type: 'sine', dur: 0.16, atk: 0.004, gain: 0.12 });
+      scheduleTone({ dest: sfxGain, t: t + 0.065, freq: 1318.51, type: 'sine', dur: 0.26, atk: 0.004, gain: 0.11 });
+    }
+
+    function playClick() {
+      if (!tryAcquireSfx('click', 0.05)) return;
+      const t = ctx.currentTime;
+      scheduleTone({ dest: sfxGain, t, freq: 740, freqEnd: 410, type: 'sine', dur: 0.035, atk: 0.002, gain: 0.065 });
+    }
+
+    function playPurchase() {
+      if (!tryAcquireSfx('purchase', 0.38)) return;
+      const t = ctx.currentTime;
+      scheduleTone({ dest: sfxGain, t, freq: 523.25, type: 'triangle', dur: 0.14, atk: 0.006, gain: 0.11 });
+      scheduleTone({ dest: sfxGain, t: t + 0.07, freq: 783.99, type: 'triangle', dur: 0.18, atk: 0.006, gain: 0.11 });
+      scheduleTone({ dest: sfxGain, t: t + 0.14, freq: 1046.50, type: 'sine', dur: 0.24, atk: 0.006, gain: 0.09 });
+    }
+
+    function playLevelUp() {
+      if (!tryAcquireSfx('levelup', 0.62)) return;
+      const t = ctx.currentTime;
+      const notes = [349.23, 440.00, 523.25, 698.46]; // F4 A4 C5 F5 fanfare
+      notes.forEach((f, idx) => {
+        scheduleTone({
+          dest: sfxGain, t: t + idx * 0.085, freq: f, type: 'triangle',
+          dur: idx === notes.length - 1 ? 0.36 : 0.16, atk: 0.008, gain: 0.12
+        });
+      });
+    }
+
+    function playBuild() {
+      if (!tryAcquireSfx('build', 0.34)) return;
+      const t = ctx.currentTime;
+      // Low construction thump + wooden clack
+      scheduleTone({ dest: sfxGain, t, freq: 138, freqEnd: 42, type: 'sine', dur: 0.22, atk: 0.004, gain: 0.24 });
+      scheduleNoise({ dest: sfxGain, t, dur: 0.11, atk: 0.003, filterType: 'lowpass', filterFreq: 420, gain: 0.12 });
+      scheduleNoise({ dest: sfxGain, t: t + 0.12, dur: 0.08, atk: 0.003, filterType: 'bandpass', filterFreq: 760, filterQ: 1.5, gain: 0.09 });
+    }
+
+    // Unlock audio on the very first user gesture (mobile autoplay rule)
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(evt => {
+      document.addEventListener(evt, () => { if (!unlocked) unlock(); }, { passive: true, capture: true });
+    });
+
+    return {
+      unlock,
+      applySettings,
+      handleVisibility,
+      playWhistle,
+      playChuff,
+      playCash,
+      playClick,
+      playPurchase,
+      playLevelUp,
+      playBuild,
+      get status() {
+        return {
+          unlocked,
+          ctxState: ctx ? ctx.state : 'uncreated',
+          activeVoices,
+          maxVoices: MAX_SFX_VOICES,
+          musicPlaying: !!musicTimer,
+          soundEnabled: !!(state && state.settings && state.settings.sound),
+          musicEnabled: !!(state && state.settings && state.settings.music),
+          musicVolume: (state && state.settings && typeof state.settings.musicVolume === 'number') ? state.settings.musicVolume : 0.35,
+          pausedByVisibility,
+          lastEvent
+        };
+      }
+    };
+  })();
+
+  /* SFX hooks (pure Web Audio API — no external audio files) */
+  window.TrainAudioHooks = {
+    onWhistle(locoId) { AudioEngine.playWhistle(locoId); },
+    onChuff(locoId, speedRatio) { AudioEngine.playChuff(locoId, speedRatio); },
+    onCash(amount) { AudioEngine.playCash(amount); },
+    onBuild(plotId) { AudioEngine.playBuild(plotId); },
+    onClick() { AudioEngine.playClick(); },
+    onPurchase() { AudioEngine.playPurchase(); },
+    onLevelUp() { AudioEngine.playLevelUp(); }
+  };
+
+  /* 18 Achievements spanning early -> late -> rebirth play */
+  const ACHIEVEMENTS = [
+    { id: 'first_delivery',  name: 'First Haul',            desc: 'Complete 1 delivery.',                   reward: { cash: 150 },  metric: () => state.stats.deliveries || 0, target: 1 },
+    { id: 'deliveries_10',   name: 'Local Courier',         desc: 'Complete 10 deliveries.',                reward: { cash: 350 },  metric: () => state.stats.deliveries || 0, target: 10 },
+    { id: 'deliveries_50',   name: 'Steady Line',           desc: 'Complete 50 deliveries.',                reward: { cash: 1200 }, metric: () => state.stats.deliveries || 0, target: 50 },
+    { id: 'deliveries_200',  name: 'Iron Workhorse',        desc: 'Complete 200 deliveries.',               reward: { gems: 15 },   metric: () => state.stats.deliveries || 0, target: 200 },
+    { id: 'loco_2',          name: 'Second Engine',         desc: 'Own 2 locomotives.',                     reward: { cash: 400 },  metric: () => state.ownedLocos.length, target: 2 },
+    { id: 'loco_4',          name: 'Growing Fleet',         desc: 'Own 4 locomotives.',                     reward: { gems: 10 },   metric: () => state.ownedLocos.length, target: 4 },
+    { id: 'loco_6',          name: 'Full Fleet',            desc: 'Own all 6 locomotives.',                 reward: { gems: 30 },   metric: () => state.ownedLocos.length, target: 6 },
+    { id: 'wagon_3',         name: 'Freight Consist',       desc: 'Own 3 wagons.',                          reward: { cash: 300 },  metric: () => getTotalWagons(), target: 3 },
+    { id: 'wagon_8',         name: 'Long Hauler',           desc: 'Own 8 wagons.',                          reward: { gems: 10 },   metric: () => getTotalWagons(), target: 8 },
+    { id: 'upgrade_1',       name: 'Tuned Up',              desc: 'Buy 1 fleet upgrade.',                   reward: { cash: 200 },  metric: () => getTotalUpgradeLevels(), target: 1 },
+    { id: 'upgrade_10',      name: 'Master Engineer',       desc: 'Reach 10 total upgrade levels.',         reward: { gems: 12 },   metric: () => getTotalUpgradeLevels(), target: 10 },
+    { id: 'plot_1',          name: 'New Horizon',           desc: 'Unlock 1 expansion plot.',               reward: { cash: 500 },  metric: () => getUnlockedPlotsCount(), target: 1 },
+    { id: 'plot_all_desert', name: 'Desert Baron',          desc: 'Unlock all 3 Red Mesa plots.',           reward: { gems: 15 },   metric: () => getUnlockedPlotsCount('desert'), target: 3 },
+    { id: 'world_city',      name: 'City Lights',           desc: 'Unlock Nova Metroplex.',                 reward: { gems: 15 },   metric: () => state.unlockedWorlds.city ? 1 : 0, target: 1 },
+    { id: 'plot_all_both',   name: 'Continental Rail',      desc: 'Unlock all 6 plots across both worlds.', reward: { gems: 35 },   metric: () => getUnlockedPlotsCount(), target: 6 },
+    { id: 'cash_10k',        name: 'Five Figures',          desc: 'Earn $10K lifetime cash.',               reward: { gems: 5 },    metric: () => state.lifetimeCash || 0, target: 10000 },
+    { id: 'cash_1m',         name: 'Railroad Millionaire',  desc: 'Earn $1M lifetime cash.',                reward: { gems: 25 },   metric: () => state.lifetimeCash || 0, target: 1000000 },
+    { id: 'prestige_1',      name: 'Empire Reborn',         desc: 'Complete 1 Empire Rebirth.',             reward: { gems: 20 },   metric: () => (state.prestige && state.prestige.rebirths) || 0, target: 1 }
+  ];
+
+  const DAILY_QUEST_ROTATION = [
+    { id: 'dq_deliv_3',  type: 'deliveries', label: 'Complete 3 deliveries',   target: 3,   cash: 450, gems: 6 },
+    { id: 'dq_wagon_1',  type: 'wagon',      label: 'Buy 1 wagon',             target: 1,   cash: 400, gems: 6 },
+    { id: 'dq_cash_500', type: 'cash',       label: 'Earn $500 cash',          target: 500, cash: 350, gems: 5 },
+    { id: 'dq_paint_1',  type: 'paint',      label: 'Apply a train paint',     target: 1,   cash: 220, gems: 4 }
+  ];
+
+  /* =========================================================================
+   * 2. FORMATTING & STATE / SAVE SYSTEM (v2 + v1 migration)
+   * ========================================================================= */
+  function fmtCash(n) {
+    const v = Math.max(0, Number(n) || 0);
+    if (v >= 1e12) return '$' + (v / 1e12).toFixed(2).replace(/\.00$/, '') + 'T';
+    if (v >= 1e9) return '$' + (v / 1e9).toFixed(2).replace(/\.00$/, '') + 'B';
+    if (v >= 1e6) return '$' + (v / 1e6).toFixed(2).replace(/\.00$/, '') + 'M';
+    if (v >= 1e3) return '$' + (v / 1e3).toFixed(v >= 1e4 ? 1 : 2).replace(/\.0+$|(\.\d)0$/, '$1') + 'K';
+    return '$' + Math.floor(v).toLocaleString('en-US');
+  }
+
+  function detectDefaultQuality() {
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth <= 600;
+    const mem = navigator.deviceMemory || 4;
+    const cores = navigator.hardwareConcurrency || 4;
+    if (isMobile) return (mem <= 3 || cores <= 4) ? 0 : 1;
+    return 2;
+  }
+
+  function createFreshState() {
+    return {
+      version: SAVE_VERSION,
+      cash: 120,
+      lifetimeCash: 120,
+      runLifetimeCash: 120,
+      gems: 0,
+      world: 'desert',
+      unlockedWorlds: { desert: true, city: false },
+      ownedLocos: ['steam'],
+      activeLoco: 'steam',
+      wagons: { flat: 1, box: 0, tank: 0 },
+      upgrades: { speed: 0, capacity: 0, income: 0 },
+      paint: 'default',
+      plots: { desert: {}, city: {} },
+      stationLevels: { st_d1: 1, st_d2: 1, st_c1: 1, st_c2: 1 },
+      daily: { day: 1, lastClaimDate: '' },
+      dailyQuests: { date: '', quests: [] },
+      achievements: {},
+      prestige: { points: 0, rebirths: 0 },
+      storySeen: {},
+      tutorialSeen: false,
+      adBoostUntil: 0,
+      settings: { sound: true, music: true, musicVolume: 0.35, haptics: true, dayNight: true, quality: detectDefaultQuality() },
+      stats: { deliveries: 0, cargoDelivered: 0, playtimeSec: 0 },
+      lastSave: Date.now()
+    };
+  }
+
+  let state = createFreshState();
+  let saveTimer = null;
+
+  /* Backwards-compatible save migration (v1 -> v2) */
+  function migrateSave(parsed) {
+    const out = Object.assign({}, parsed);
+    const v = Number(out.version) || 1;
+    if (v < 2) {
+      if (out.gems == null) out.gems = 0;
+      if (out.runLifetimeCash == null) out.runLifetimeCash = Number(out.lifetimeCash || out.cash || 0);
+      if (!out.achievements || typeof out.achievements !== 'object') out.achievements = {};
+      if (!out.dailyQuests || typeof out.dailyQuests !== 'object') out.dailyQuests = { date: '', quests: [] };
+      if (!out.prestige || typeof out.prestige !== 'object') out.prestige = { points: 0, rebirths: 0 };
+      if (out.tutorialSeen == null) out.tutorialSeen = false;
+      out.settings = Object.assign({ sound: true, music: true, musicVolume: 0.35, haptics: true, dayNight: true }, out.settings || {});
+      out.stats = Object.assign({ deliveries: 0, cargoDelivered: 0, playtimeSec: 0 }, out.stats || {});
+      out.version = 2;
+    }
+    out.version = SAVE_VERSION;
+    return out;
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return false;
+      const migrated = migrateSave(parsed);
+      const fresh = createFreshState();
+      state = Object.assign(fresh, migrated);
+      state.unlockedWorlds = Object.assign(fresh.unlockedWorlds, migrated.unlockedWorlds || {});
+      state.wagons = Object.assign(fresh.wagons, migrated.wagons || {});
+      state.upgrades = Object.assign(fresh.upgrades, migrated.upgrades || {});
+      state.plots = Object.assign({ desert: {}, city: {} }, migrated.plots || {});
+      state.stationLevels = Object.assign(fresh.stationLevels, migrated.stationLevels || {});
+      state.daily = Object.assign(fresh.daily, migrated.daily || {});
+      state.dailyQuests = Object.assign(fresh.dailyQuests, migrated.dailyQuests || {});
+      if (!Array.isArray(state.dailyQuests.quests)) state.dailyQuests.quests = [];
+      state.achievements = Object.assign({}, migrated.achievements || {});
+      state.prestige = Object.assign(fresh.prestige, migrated.prestige || {});
+      state.storySeen = Object.assign({}, migrated.storySeen || {});
+      state.settings = Object.assign(fresh.settings, migrated.settings || {});
+      state.stats = Object.assign(fresh.stats, migrated.stats || {});
+      state.version = SAVE_VERSION;
+      if (!Array.isArray(state.ownedLocos) || !state.ownedLocos.length) state.ownedLocos = ['steam'];
+      if (!WORLD_DEFS[state.world]) state.world = 'desert';
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function saveState() {
+    try {
+      state.lastSave = Date.now();
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    } catch (e) { /* storage quota or private mode */ }
+  }
+
+  function getTodayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function isDailyAvailable() {
+    return state.daily.lastClaimDate !== getTodayKey();
+  }
+
+  /* Economy math */
+  function getLocoDef(id) {
+    return LOCO_CATALOG.find(l => l.id === id) || LOCO_CATALOG[0];
+  }
+  function getPaintDef(id) {
+    return PAINT_CATALOG.find(p => p.id === id) || PAINT_CATALOG[0];
+  }
+  function getTotalWagons() {
+    return (state.wagons.flat || 0) + (state.wagons.box || 0) + (state.wagons.tank || 0);
+  }
+  function getTotalUpgradeLevels() {
+    return (state.upgrades.speed || 0) + (state.upgrades.capacity || 0) + (state.upgrades.income || 0);
+  }
+  function getUnlockedPlotsCount(worldOnly = null) {
+    if (worldOnly) return Object.values(state.plots[worldOnly] || {}).filter(Boolean).length;
+    return Object.values(state.plots.desert || {}).filter(Boolean).length +
+      Object.values(state.plots.city || {}).filter(Boolean).length;
+  }
+  function getPrestigeMul() {
+    const pts = (state.prestige && state.prestige.points) || 0;
+    return 1 + pts * EMPIRE_POINT_BONUS;
+  }
+  function getPendingEmpirePoints() {
+    const run = Number(state.runLifetimeCash) || 0;
+    if (run < PRESTIGE_MILESTONE) return 0;
+    return Math.max(1, Math.floor(Math.sqrt(run / PRESTIGE_MILESTONE) * 2));
+  }
+  function fmtDuration(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    if (h > 0) return `${h}h ${m}m ${r}s`;
+    if (m > 0) return `${m}m ${r}s`;
+    return `${r}s`;
+  }
+  function getTrainCargoUnits(locoId) {
+    const loco = getLocoDef(locoId);
+    const base = loco.capacity + (state.wagons.flat || 0) * 8 + (state.wagons.box || 0) * 16 + (state.wagons.tank || 0) * 26;
+    return Math.round(base * (1 + (state.upgrades.capacity || 0) * 0.20));
+  }
+  function getWagonCost(id) {
+    const w = WAGON_CATALOG.find(x => x.id === id);
+    const n = state.wagons[id] || 0;
+    return Math.round(w.baseCost * Math.pow(1.48, n));
+  }
+  function getUpgradeCost(id) {
+    const u = UPGRADE_CATALOG.find(x => x.id === id);
+    const lvl = state.upgrades[id] || 0;
+    return Math.round(u.baseCost * Math.pow(u.growth, lvl));
+  }
+  function getStationUpgradeCost(stId) {
+    const lvl = state.stationLevels[stId] || 1;
+    return Math.round(140 * Math.pow(1.65, lvl - 1));
+  }
+  function isBoostActive() {
+    return Date.now() < (state.adBoostUntil || 0);
+  }
+  function getBoostMul() {
+    return isBoostActive() ? 2 : 1;
+  }
+  function getSpeedMultiplier() {
+    return 1 + (state.upgrades.speed || 0) * 0.12;
+  }
+  function getDeliveryPayout(locoId, stationId) {
+    const loco = getLocoDef(locoId);
+    const wFlat = state.wagons.flat || 0;
+    const wBox = state.wagons.box || 0;
+    const wTank = state.wagons.tank || 0;
+    const capBase = loco.capacity + wFlat * 8 + wBox * 16 + wTank * 26;
+    const capMul = 1 + (state.upgrades.capacity || 0) * 0.20;
+    const incMul = 1 + (state.upgrades.income || 0) * 0.28;
+    const wagonInc = 1 + wFlat * 0.25 + wBox * 0.50 + wTank * 0.90;
+    const stLvl = stationId ? (state.stationLevels[stationId] || 1) : 1;
+    const stMul = 1 + (stLvl - 1) * 0.35;
+    const worldMul = state.world === 'city' ? 2.2 : 1.0;
+    const plotCount = Object.values(state.plots[state.world] || {}).filter(Boolean).length;
+    const plotMul = 1 + plotCount * 0.28;
+    return Math.max(8, Math.round(capBase * 0.9 * loco.incomeMul * wagonInc * capMul * incMul * stMul * worldMul * plotMul * getPrestigeMul() * getBoostMul()));
+  }
+  function estimateIncomePerSec() {
+    const locoIds = state.ownedLocos.slice(0, 4);
+    const extraCount = Math.max(0, state.ownedLocos.length - 4);
+    const activeStations = (WORLD_DEFS[state.world].baseStations.length) +
+      Object.values(state.plots[state.world] || {}).filter(Boolean).length;
+    let total = 0;
+    for (const id of locoIds) {
+      const loco = getLocoDef(id);
+      const payout = getDeliveryPayout(id, null);
+      const cycleSec = Math.max(5.5, (150 / Math.max(2, activeStations)) / (loco.speed * getSpeedMultiplier()) + 2.6);
+      total += payout / cycleSec;
+    }
+    if (extraCount > 0) total *= (1 + extraCount * 0.25);
+    return total;
+  }
+
+  function addCash(amount, fromReward = false) {
+    const a = Math.max(0, Math.round(amount));
+    state.cash += a;
+    state.lifetimeCash += a;
+    state.runLifetimeCash = (state.runLifetimeCash || 0) + a;
+    if (!fromReward && a > 0) trackQuestEvent('cash', a);
+    updateHudCash();
+    checkAchievements();
+    return a;
+  }
+
+  /* Achievements, Daily Quests & Prestige helpers */
+  function updateEmpireNotifDot() {
+    const dot = document.getElementById('empire-dot');
+    const gemsEl = document.getElementById('hud-gems');
+    if (gemsEl) gemsEl.textContent = `💎 ${state.gems || 0}`;
+    if (!dot) return;
+    const questReady = (state.dailyQuests.quests || []).some(q => !q.claimed && q.progress >= q.target);
+    const prestigeReady = getPendingEmpirePoints() > 0;
+    dot.classList.toggle('show', questReady || prestigeReady);
+  }
+
+  function ensureDailyQuests() {
+    const today = getTodayKey();
+    if (state.dailyQuests && state.dailyQuests.date === today && Array.isArray(state.dailyQuests.quests) && state.dailyQuests.quests.length === 3) {
+      return;
+    }
+    const dayNum = Math.floor(Date.now() / 86400000);
+    const third = DAILY_QUEST_ROTATION[dayNum % DAILY_QUEST_ROTATION.length];
+    state.dailyQuests = {
+      date: today,
+      quests: [
+        { id: 'dq_cargo_50', type: 'cargo',   label: 'Deliver 50 cargo',  target: 50, cash: 350, gems: 5, progress: 0, claimed: false },
+        { id: 'dq_upg_1',    type: 'upgrade', label: 'Buy 1 upgrade',     target: 1,  cash: 400, gems: 5, progress: 0, claimed: false },
+        { id: third.id,      type: third.type, label: third.label, target: third.target, cash: third.cash, gems: third.gems, progress: 0, claimed: false }
+      ]
+    };
+    updateEmpireNotifDot();
+  }
+
+  function trackQuestEvent(type, delta = 1) {
+    ensureDailyQuests();
+    let changed = false;
+    for (const q of state.dailyQuests.quests) {
+      if (q.type === type && !q.claimed && q.progress < q.target) {
+        q.progress = Math.min(q.target, q.progress + delta);
+        changed = true;
+      }
+    }
+    if (changed) updateEmpireNotifDot();
+  }
+
+  function claimDailyQuest(qId) {
+    ensureDailyQuests();
+    const q = state.dailyQuests.quests.find(x => x.id === qId);
+    if (!q || q.claimed || q.progress < q.target) return false;
+    q.claimed = true;
+    if (q.cash) addCash(q.cash, true);
+    if (q.gems) state.gems = (state.gems || 0) + q.gems;
+    updateEmpireNotifDot();
+    triggerScreenPulse('buy');
+    triggerHaptic([16, 26, 16]);
+    window.TrainAudioHooks.onPurchase();
+    const parts = [];
+    if (q.cash) parts.push(`+${fmtCash(q.cash)}`);
+    if (q.gems) parts.push(`+${q.gems} 💎`);
+    showToast(`Quest claimed! ${parts.join(' ')}`);
+    saveState();
+    renderActiveSheet();
+    return true;
+  }
+
+  let checkingAch = false;
+  function checkAchievements() {
+    if (checkingAch) return [];
+    checkingAch = true;
+    const newlyUnlocked = [];
+    try {
+      for (const a of ACHIEVEMENTS) {
+        if (state.achievements[a.id]) continue;
+        if (a.metric() >= a.target) {
+          state.achievements[a.id] = Date.now();
+          let rewTxt = '';
+          if (a.reward.cash) {
+            state.cash += a.reward.cash;
+            state.lifetimeCash += a.reward.cash;
+            state.runLifetimeCash = (state.runLifetimeCash || 0) + a.reward.cash;
+            rewTxt = `+${fmtCash(a.reward.cash)}`;
+          }
+          if (a.reward.gems) {
+            state.gems = (state.gems || 0) + a.reward.gems;
+            rewTxt += (rewTxt ? ' ' : '') + `+${a.reward.gems} 💎`;
+          }
+          newlyUnlocked.push(a.id);
+          showToast(`🏆 ${a.name}! (${rewTxt})`);
+          window.TrainAudioHooks.onLevelUp();
+          triggerHaptic([14, 24, 18]);
+        }
+      }
+      if (newlyUnlocked.length) {
+        updateHudCash();
+        updateEmpireNotifDot();
+      }
+    } finally {
+      checkingAch = false;
+    }
+    return newlyUnlocked;
+  }
+
+  function openPrestigeModal() {
+    const gain = getPendingEmpirePoints();
+    if (gain <= 0) {
+      showToast(`Earn ${fmtCash(PRESTIGE_MILESTONE)} this run to Rebirth`);
+      return false;
+    }
+    document.getElementById('prestige-gain-txt').textContent = String(gain);
+    document.getElementById('prestige-modal-sub').textContent =
+      `Gain +${gain} Empire Points (+${gain * 25}% permanent income bonus)!`;
+    document.getElementById('modal-prestige').classList.add('open');
+    return true;
+  }
+
+  function confirmEmpireRebirth() {
+    const gain = getPendingEmpirePoints();
+    if (gain <= 0) return false;
+    state.prestige.points = (state.prestige.points || 0) + gain;
+    state.prestige.rebirths = (state.prestige.rebirths || 0) + 1;
+    // Reset run progress while keeping permanent Empire Points, gems, achievements, paint, story, tutorial, settings, lifetime stats
+    state.cash = 120;
+    state.runLifetimeCash = 120;
+    state.world = 'desert';
+    state.unlockedWorlds = { desert: true, city: false };
+    state.ownedLocos = ['steam'];
+    state.activeLoco = 'steam';
+    state.wagons = { flat: 1, box: 0, tank: 0 };
+    state.upgrades = { speed: 0, capacity: 0, income: 0 };
+    state.plots = { desert: {}, city: {} };
+    state.stationLevels = { st_d1: 1, st_d2: 1, st_c1: 1, st_c2: 1 };
+    document.getElementById('modal-prestige').classList.remove('open');
+    updateHudCash(true);
+    rebuildWorld('desert');
+    triggerScreenPulse('upgrade');
+    triggerHaptic([24, 40, 24, 40, 28]);
+    window.TrainAudioHooks.onLevelUp();
+    checkAchievements();
+    updateEmpireNotifDot();
+    showToast(`♻️ Empire Reborn! +${gain} Empire Points!`);
+    saveState();
+    renderActiveSheet();
+    return true;
+  }
+
+  /* =========================================================================
+   * 3. SELF-CONTAINED GLB 2.0 LOADER (flipY = false, external Textures/*.png)
+   * ========================================================================= */
+  const textureLoader = new THREE.TextureLoader();
+  const textureCache = new Map();
+
+  function loadTexCached(url) {
+    if (textureCache.has(url)) return textureCache.get(url);
+    const p = new Promise((resolve, reject) => {
+      textureLoader.load(
+        url,
+        tex => {
+          // Crucial for glTF 2.0 UV convention (top-left origin):
+          tex.flipY = false;
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.needsUpdate = true;
+          resolve(tex);
+        },
+        undefined,
+        err => reject(err)
+      );
+    });
+    textureCache.set(url, p);
+    return p;
+  }
+
+  function getComponentArray(binView, byteOffset, componentType, count, numComponents) {
+    const total = count * numComponents;
+    switch (componentType) {
+      case 5120: return new Int8Array(binView.buffer, binView.byteOffset + byteOffset, total);
+      case 5121: return new Uint8Array(binView.buffer, binView.byteOffset + byteOffset, total);
+      case 5122: return new Int16Array(binView.buffer, binView.byteOffset + byteOffset, total);
+      case 5123: return new Uint16Array(binView.buffer, binView.byteOffset + byteOffset, total);
+      case 5125: return new Uint32Array(binView.buffer, binView.byteOffset + byteOffset, total);
+      case 5126: return new Float32Array(binView.buffer, binView.byteOffset + byteOffset, total);
+      default: return null;
+    }
+  }
+  const TYPE_COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+  const COMP_BYTES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+
+  async function parseGLB(arrayBuffer, basePath) {
+    const dv = new DataView(arrayBuffer);
+    if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('Invalid GLB magic');
+    const version = dv.getUint32(4, true);
+    if (version !== 2) throw new Error('Unsupported GLB version ' + version);
+    const totalLen = dv.getUint32(8, true);
+
+    let offset = 12;
+    let json = null;
+    let binBytes = null;
+    while (offset < totalLen && offset + 8 <= arrayBuffer.byteLength) {
+      const chunkLen = dv.getUint32(offset, true);
+      const chunkType = dv.getUint32(offset + 4, true);
+      offset += 8;
+      if (chunkType === 0x4E4F534A) { // JSON
+        const txt = new TextDecoder('utf-8').decode(new Uint8Array(arrayBuffer, offset, chunkLen));
+        json = JSON.parse(txt);
+      } else if (chunkType === 0x004E4942) { // BIN
+        binBytes = new Uint8Array(arrayBuffer, offset, chunkLen);
+      }
+      offset += chunkLen;
+    }
+    if (!json) throw new Error('Missing GLB JSON chunk');
+
+    const getAccessor = (idx) => {
+      if (idx == null || !json.accessors || !json.accessors[idx]) return null;
+      const acc = json.accessors[idx];
+      const bv = json.bufferViews[acc.bufferView];
+      const numC = TYPE_COMPONENTS[acc.type] || 1;
+      const compSz = COMP_BYTES[acc.componentType] || 4;
+      const stride = bv.byteStride || 0;
+      const start = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      if (!binBytes) return null;
+      if (stride === 0 || stride === numC * compSz) {
+        const raw = getComponentArray(binBytes, start, acc.componentType, acc.count, numC);
+        if (!raw) return null;
+        return { array: raw.slice(), itemSize: numC, normalized: !!acc.normalized, count: acc.count, componentType: acc.componentType };
+      }
+      // Interleaved bufferView extraction
+      const out = acc.componentType === 5126 ? new Float32Array(acc.count * numC)
+        : (acc.componentType === 5125 ? new Uint32Array(acc.count * numC) : new Uint16Array(acc.count * numC));
+      const view = new DataView(binBytes.buffer, binBytes.byteOffset, binBytes.byteLength);
+      for (let i = 0; i < acc.count; i++) {
+        const base = start + i * stride;
+        for (let c = 0; c < numC; c++) {
+          const p = base + c * compSz;
+          let v = 0;
+          if (acc.componentType === 5126) v = view.getFloat32(p, true);
+          else if (acc.componentType === 5125) v = view.getUint32(p, true);
+          else if (acc.componentType === 5123) v = view.getUint16(p, true);
+          else if (acc.componentType === 5122) v = view.getInt16(p, true);
+          else if (acc.componentType === 5121) v = view.getUint8(p);
+          else if (acc.componentType === 5120) v = view.getInt8(p);
+          out[i * numC + c] = v;
+        }
+      }
+      return { array: out, itemSize: numC, normalized: !!acc.normalized, count: acc.count, componentType: acc.componentType };
+    };
+
+    // Load images (embedded bufferViews or external URI relative to basePath)
+    const images = await Promise.all((json.images || []).map(async img => {
+      try {
+        if (img.bufferView != null && binBytes) {
+          const bv = json.bufferViews[img.bufferView];
+          const slice = binBytes.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength);
+          const blob = new Blob([slice], { type: img.mimeType || 'image/png' });
+          const blobUrl = URL.createObjectURL(blob);
+          const tex = await loadTexCached(blobUrl);
+          tex.flipY = false;
+          return tex;
+        }
+        if (img.uri) {
+          const resolved = /^data:|^blob:|^https?:/.test(img.uri)
+            ? img.uri
+            : (basePath + img.uri.replace(/^\.?\//, ''));
+          const tex = await loadTexCached(resolved);
+          tex.flipY = false;
+          return tex;
+        }
+      } catch (e) {
+        return null;
+      }
+      return null;
+    }));
+
+    const textures = (json.textures || []).map(t => (t.source != null ? images[t.source] : null));
+
+    const materials = (json.materials || []).map(m => {
+      const pbr = m.pbrMetallicRoughness || {};
+      const factor = pbr.baseColorFactor || [1, 1, 1, 1];
+      const mapTex = (pbr.baseColorTexture && pbr.baseColorTexture.index != null)
+        ? textures[pbr.baseColorTexture.index]
+        : null;
+      const mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setRGB(factor[0], factor[1], factor[2], THREE.LinearSRGBColorSpace),
+        roughness: pbr.roughnessFactor != null ? pbr.roughnessFactor : 0.78,
+        metalness: pbr.metallicFactor != null ? pbr.metallicFactor : 0.12,
+        side: m.doubleSided ? THREE.DoubleSide : THREE.FrontSide
+      });
+      if (mapTex) {
+        mapTex.flipY = false;
+        mat.map = mapTex;
+      }
+      if (m.alphaMode === 'MASK') {
+        mat.alphaTest = m.alphaCutoff != null ? m.alphaCutoff : 0.5;
+      } else if (m.alphaMode === 'BLEND' || factor[3] < 0.99) {
+        mat.transparent = true;
+        mat.opacity = factor[3];
+      }
+      return mat;
+    });
+
+    const defaultMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.75, metalness: 0.1 });
+
+    const meshes = (json.meshes || []).map(meshDef => {
+      const grp = new THREE.Group();
+      grp.name = meshDef.name || '';
+      for (const prim of (meshDef.primitives || [])) {
+        if (!prim.attributes || prim.attributes.POSITION == null) continue;
+        const pos = getAccessor(prim.attributes.POSITION);
+        if (!pos) continue;
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(pos.array, pos.itemSize, pos.normalized));
+        if (prim.attributes.NORMAL != null) {
+          const nrm = getAccessor(prim.attributes.NORMAL);
+          if (nrm) geom.setAttribute('normal', new THREE.BufferAttribute(nrm.array, nrm.itemSize, nrm.normalized));
+        }
+        if (prim.attributes.TEXCOORD_0 != null) {
+          const uv = getAccessor(prim.attributes.TEXCOORD_0);
+          if (uv) geom.setAttribute('uv', new THREE.BufferAttribute(uv.array, uv.itemSize, uv.normalized));
+        }
+        let hasVtxColor = false;
+        if (prim.attributes.COLOR_0 != null) {
+          const col = getAccessor(prim.attributes.COLOR_0);
+          if (col) {
+            if (col.componentType === 5126) {
+              geom.setAttribute('color', new THREE.BufferAttribute(col.array, col.itemSize, false));
+            } else {
+              const denom = col.componentType === 5121 ? 255 : 65535;
+              const f = new Float32Array(col.array.length);
+              for (let i = 0; i < col.array.length; i++) f[i] = col.array[i] / denom;
+              geom.setAttribute('color', new THREE.BufferAttribute(f, col.itemSize, false));
+            }
+            hasVtxColor = true;
+          }
+        }
+        if (prim.indices != null) {
+          const idx = getAccessor(prim.indices);
+          if (idx) geom.setIndex(new THREE.BufferAttribute(idx.array, 1));
+        }
+        if (!geom.attributes.normal) geom.computeVertexNormals();
+        const baseMat = (prim.material != null && materials[prim.material]) ? materials[prim.material] : defaultMat;
+        const mat = hasVtxColor ? Object.assign(baseMat.clone(), { vertexColors: true }) : baseMat.clone();
+        const mesh = new THREE.Mesh(geom, mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        grp.add(mesh);
+      }
+      return grp;
+    });
+
+    const nodeObjs = (json.nodes || []).map((nd, i) => {
+      const obj = new THREE.Group();
+      obj.name = nd.name || ('node_' + i);
+      if (nd.matrix) {
+        const m = new THREE.Matrix4().fromArray(nd.matrix);
+        m.decompose(obj.position, obj.quaternion, obj.scale);
+      } else {
+        if (nd.translation) obj.position.set(nd.translation[0], nd.translation[1], nd.translation[2]);
+        if (nd.rotation) obj.quaternion.set(nd.rotation[0], nd.rotation[1], nd.rotation[2], nd.rotation[3]);
+        if (nd.scale) obj.scale.set(nd.scale[0], nd.scale[1], nd.scale[2]);
+      }
+      if (nd.mesh != null && meshes[nd.mesh]) {
+        obj.add(meshes[nd.mesh].clone(true));
+      }
+      return obj;
+    });
+
+    (json.nodes || []).forEach((nd, i) => {
+      for (const ci of (nd.children || [])) {
+        if (nodeObjs[ci]) nodeObjs[i].add(nodeObjs[ci]);
+      }
+    });
+
+    const root = new THREE.Group();
+    const sceneIdx = json.scene != null ? json.scene : 0;
+    const sc = (json.scenes && json.scenes[sceneIdx]) ? json.scenes[sceneIdx] : null;
+    const roots = (sc && sc.nodes) ? sc.nodes : nodeObjs.map((_, i) => i);
+    for (const ni of roots) {
+      if (nodeObjs[ni]) root.add(nodeObjs[ni]);
+    }
+    return root;
+  }
+
+  /* Colored box fallback builders for all 21 slots (4 always fallbacks) */
+  function boxPart(w, h, d, color, x = 0, y = 0, z = 0) {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.1 })
+    );
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }
+
+  function makeFallback(slot) {
+    const g = new THREE.Group();
+    g.name = 'fallback_' + slot;
+    if (slot.startsWith('locomotive_')) {
+      const cols = {
+        locomotive_steam: 0xb91c1c, locomotive_freight: 0xd97706, locomotive_diesel: 0x0284c7,
+        locomotive_electric: 0x16a34a, locomotive_bullet: 0xe2e8f0, locomotive_nova: 0x7c3aed
+      };
+      const bodyCol = cols[slot] || 0xb91c1c;
+      g.add(boxPart(1.6, 0.5, 4.0, 0x1f2937, 0, 0.35, 0));
+      g.add(boxPart(1.45, 1.05, 2.5, bodyCol, 0, 1.05, 0.35));
+      g.add(boxPart(1.55, 1.45, 1.25, bodyCol, 0, 1.3, -1.15));
+      g.add(boxPart(1.65, 0.16, 1.45, 0x111827, 0, 2.08, -1.15));
+      if (slot === 'locomotive_steam') {
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+        stack.position.set(0, 1.9, 1.25); stack.castShadow = true; g.add(stack);
+      } else {
+        g.add(boxPart(1.2, 0.4, 0.12, 0xbae6fd, 0, 1.5, 1.62));
+      }
+      g.add(boxPart(1.42, 0.2, 3.85, 0xfbbf24, 0, 0.72, 0));
+    } else if (slot.startsWith('wagon_')) {
+      g.add(boxPart(1.5, 0.32, 2.9, 0x334155, 0, 0.32, 0));
+      if (slot === 'wagon_flat') {
+        g.add(boxPart(1.45, 0.18, 2.75, 0x92400e, 0, 0.55, 0));
+      } else if (slot === 'wagon_box') {
+        g.add(boxPart(1.48, 1.15, 2.6, 0x0ea5e9, 0, 1.05, 0));
+        g.add(boxPart(1.56, 0.14, 2.68, 0x1e293b, 0, 1.68, 0));
+      } else {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 2.4, 14), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.35 }));
+        tank.rotation.x = Math.PI / 2; tank.position.set(0, 1.05, 0); tank.castShadow = true; g.add(tank);
+      }
+    } else if (slot === 'station_desert') {
+      g.add(boxPart(8.4, 0.45, 3.4, 0xd6b98c, 0, 0.22, 0));
+      g.add(boxPart(6.2, 2.5, 2.5, 0xc27b48, 0, 1.65, -0.1));
+      g.add(boxPart(7.0, 0.35, 3.1, 0x7c2d12, 0, 3.05, -0.1));
+      g.add(boxPart(1.1, 1.4, 0.15, 0x3f2414, 0, 1.15, 1.18));
+      g.add(boxPart(1.0, 0.7, 0.12, 0xfef08a, -1.8, 1.65, 1.18));
+      g.add(boxPart(1.0, 0.7, 0.12, 0xfef08a,  1.8, 1.65, 1.18));
+      g.add(boxPart(5.6, 0.22, 0.9, 0x9a3412, 0, 2.25, 1.45));
+      g.add(boxPart(0.18, 2.1, 0.18, 0x5c3a21, -2.5, 1.2, 1.75));
+      g.add(boxPart(0.18, 2.1, 0.18, 0x5c3a21,  2.5, 1.2, 1.75));
+    } else if (slot === 'station_city') {
+      g.add(boxPart(9.2, 0.5, 3.8, 0x94a3b8, 0, 0.25, 0));
+      g.add(boxPart(7.4, 3.2, 2.7, 0x334155, 0, 2.0, -0.2));
+      g.add(boxPart(7.9, 0.38, 3.3, 0x0ea5e9, 0, 3.72, -0.2));
+      g.add(boxPart(6.8, 1.4, 0.15, 0x7dd3fc, 0, 2.15, 1.16));
+      g.add(boxPart(2.2, 0.8, 2.2, 0x1e293b, 0, 4.2, -0.2));
+      g.add(boxPart(1.6, 0.35, 0.16, 0x38bdf8, 0, 4.25, 0.92));
+    } else if (slot === 'house') {
+      g.add(boxPart(3.1, 2.2, 2.8, 0xf5deb3, 0, 1.1, 0));
+      g.add(boxPart(3.5, 0.5, 3.2, 0x9a3412, 0, 2.45, 0));
+      g.add(boxPart(0.7, 1.1, 0.12, 0x78350f, 0, 0.55, 1.42));
+      g.add(boxPart(0.65, 0.65, 0.12, 0xbae6fd, -0.85, 1.35, 1.42));
+      g.add(boxPart(0.65, 0.65, 0.12, 0xbae6fd,  0.85, 1.35, 1.42));
+    } else if (slot === 'horse') {
+      g.add(boxPart(0.65, 0.65, 1.45, 0x92400e, 0, 0.95, 0));
+      g.add(boxPart(0.36, 0.65, 0.42, 0x78350f, 0, 1.48, 0.68));
+      g.add(boxPart(0.34, 0.34, 0.62, 0x92400e, 0, 1.65, 0.95));
+      g.add(boxPart(0.18, 0.72, 0.18, 0x451a03, -0.22, 0.36,  0.52));
+      g.add(boxPart(0.18, 0.72, 0.18, 0x451a03,  0.22, 0.36,  0.52));
+      g.add(boxPart(0.18, 0.72, 0.18, 0x451a03, -0.22, 0.36, -0.52));
+      g.add(boxPart(0.18, 0.72, 0.18, 0x451a03,  0.22, 0.36, -0.52));
+    } else if (slot === 'tree') {
+      g.add(boxPart(0.5, 1.6, 0.5, 0x78350f, 0, 0.8, 0));
+      g.add(boxPart(2.2, 2.0, 2.2, 0x16a34a, 0, 2.4, 0));
+    } else if (slot === 'pine_tree') {
+      g.add(boxPart(0.45, 1.4, 0.45, 0x713f12, 0, 0.7, 0));
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.2, 7), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 }));
+      cone.position.y = 2.6; cone.castShadow = true; g.add(cone);
+    } else if (slot === 'cactus') {
+      g.add(boxPart(0.55, 2.6, 0.55, 0x15803d, 0, 1.3, 0));
+      g.add(boxPart(0.4, 0.9, 0.4, 0x16a34a, 0.55, 1.65, 0));
+      g.add(boxPart(0.4, 0.75, 0.4, 0x16a34a, -0.55, 1.4, 0));
+    } else if (slot === 'rock') {
+      g.add(boxPart(2.2, 1.2, 1.8, 0x9ca3af, 0, 0.6, 0));
+    } else if (slot === 'bridge') {
+      g.add(boxPart(8.5, 0.5, 3.6, 0x78350f, 0, 0.25, 0));
+      g.add(boxPart(8.5, 0.9, 0.25, 0x92400e, 0, 0.85,  1.65));
+      g.add(boxPart(8.5, 0.9, 0.25, 0x92400e, 0, 0.85, -1.65));
+    } else if (slot === 'fence') {
+      g.add(boxPart(2.8, 0.22, 0.2, 0x92400e, 0, 0.75, 0));
+      g.add(boxPart(2.8, 0.22, 0.2, 0x92400e, 0, 0.35, 0));
+      g.add(boxPart(0.24, 1.0, 0.24, 0x78350f, -1.2, 0.5, 0));
+      g.add(boxPart(0.24, 1.0, 0.24, 0x78350f,  1.2, 0.5, 0));
+    } else if (slot === 'street_lamp') {
+      g.add(boxPart(0.22, 2.9, 0.22, 0x334155, 0, 1.45, 0));
+      g.add(boxPart(0.55, 0.4, 0.55, 0xfef08a, 0, 2.95, 0));
+    } else if (slot === 'car') {
+      g.add(boxPart(1.15, 0.55, 2.2, 0xef4444, 0, 0.45, 0));
+      g.add(boxPart(1.0, 0.48, 1.15, 0xfee2e2, 0, 0.92, -0.1));
+    } else {
+      g.add(boxPart(1.6, 1.6, 1.6, 0xec4899, 0, 0.8, 0));
+    }
+    return g;
+  }
+
+  function normalizeModel(obj, slot) {
+    const wrap = new THREE.Group();
+    wrap.name = 'model_' + slot;
+    const inner = obj;
+    const yaw = MODEL_YAW[slot] || 0;
+    inner.rotation.y = yaw;
+    wrap.add(inner);
+    wrap.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(wrap);
+    if (!box.isEmpty()) {
+      const sz = new THREE.Vector3();
+      const ctr = new THREE.Vector3();
+      box.getSize(sz);
+      box.getCenter(ctr);
+      const maxDim = Math.max(sz.x, sz.y, sz.z, 0.001);
+      const target = ASSET_SIZE[slot] || maxDim;
+      const scale = target / maxDim;
+      inner.scale.multiplyScalar(scale);
+      inner.position.set(-ctr.x * scale, -box.min.y * scale, -ctr.z * scale);
+    }
+    return wrap;
+  }
+
+  /* =========================================================================
+   * 4. THREE.JS ENGINE, ROUTE SPLINE, WORLD BUILDER, TRAINS & CAMERA
+   * ========================================================================= */
+  const canvas = document.getElementById('game-canvas');
+  const overlaysEl = document.getElementById('world-overlays');
+  let renderer = null;
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl') || probe.getContext('experimental-webgl');
+    if (!gl) throw new Error('No WebGL context');
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch (err) {
+    const ls = document.getElementById('loading-screen');
+    if (ls) { ls.classList.add('hidden'); ls.style.display = 'none'; }
+    const errEl = document.getElementById('webgl-error');
+    if (errEl) errEl.classList.add('open');
+    window.TrainGame = { webglError: true, error: String(err && err.message || err) };
+    return;
+  }
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.5, 500);
+
+  // Soft isometric-friendly lighting rig
+  const hemiLight = new THREE.HemisphereLight(0xfff6e5, 0x6b7280, 1.05);
+  scene.add(hemiLight);
+  const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.45);
+  sunLight.position.set(55, 85, 45);
+  sunLight.shadow.camera.left = -85;
+  sunLight.shadow.camera.right = 85;
+  sunLight.shadow.camera.top = 70;
+  sunLight.shadow.camera.bottom = -70;
+  sunLight.shadow.camera.near = 15;
+  sunLight.shadow.camera.far = 240;
+  sunLight.shadow.bias = -0.0005;
+  scene.add(sunLight);
+  const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.42);
+  fillLight.position.set(-50, 35, -45);
+  scene.add(fillLight);
+
+  const worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+  const trackGroup = new THREE.Group();
+  worldGroup.add(trackGroup);
+  const propsGroup = new THREE.Group();
+  worldGroup.add(propsGroup);
+  const trainGroup = new THREE.Group();
+  worldGroup.add(trainGroup);
+  const particleGroup = new THREE.Group();
+  scene.add(particleGroup);
+
+  const modelRegistry = {}; // 21 slots
+  let activeQuality = state.settings.quality ?? 1;
+
+  function applyQuality(tier) {
+    activeQuality = Math.max(0, Math.min(2, Number(tier) || 0));
+    state.settings.quality = activeQuality;
+    if (activeQuality === 0) {
+      renderer.setPixelRatio(1);
+      renderer.shadowMap.enabled = false;
+      sunLight.castShadow = false;
+      fillLight.intensity = 0.55;
+    } else if (activeQuality === 1) {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+      fillLight.intensity = 0.42;
+    } else {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+      fillLight.intensity = 0.36;
+    }
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    document.querySelectorAll('.qual-pill[data-q]').forEach(el => {
+      el.classList.toggle('on', Number(el.dataset.q) === activeQuality);
+    });
+    if (typeof rebuildAtmosphere === 'function' && routeLUT.length) {
+      rebuildAtmosphere();
+    }
+  }
+
+  function cloneSlot(slot, customScale = 1.0) {
+    const entry = modelRegistry[slot];
+    const obj = (entry && entry.proto) ? entry.proto.clone(true) : makeFallback(slot);
+    if (customScale !== 1.0) obj.scale.multiplyScalar(customScale);
+    return obj;
+  }
+
+  /* Route spline with arc-length & curvature lookup table */
+  const ROUTE_SAMPLES = 520;
+  let routeCurve = null;
+  let routeLen = 1;
+  let routeLUT = []; // { s, u, pos, tan, curv, signedCurv }
+  let activeStations = []; // { id, name, s, u, pos, tan, mesh, badgeEl, isPlot, plotId }
+  let plotMarkers = []; // { id, name, cost, pos, mesh, badgeEl, unlocked }
+  let buildAnimations = []; // { obj, t, dur }
+  let movingCars = []; // { mesh, axis, min, max, speed, dir }
+  let trainEntities = []; // { id, locoId, group, locoMesh, wagons: [{mesh, offset, cargoMeshes, roll}], s, v, phase, stopTimer, nextStIdx, chuffAcc }
+  let smokeParticles = []; // { mesh, vx, vy, vz, age, life, scale0, scale1 }
+  let badgeEls = new Map();
+
+  /* Atmosphere state: 6-minute day/night cycle, glowing lamps, world weather & ambient life */
+  const DAY_CYCLE_SEC = 360;
+  let dayNightPhase = 0.36; // Start in crisp sunlit midday
+  let nightFactor = 0;
+  const atmosphereGroup = new THREE.Group();
+  scene.add(atmosphereGroup);
+  const lampGlowGroup = new THREE.Group();
+  propsGroup.add(lampGlowGroup);
+
+  // Shared materials & soft radial glow sprite updated in O(1) per frame (no dynamic PointLights needed!)
+  const lampBulbGeo = new THREE.SphereGeometry(0.22, 8, 6);
+  const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.25 });
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 64; glowCanvas.height = 64;
+  const gctx = glowCanvas.getContext('2d');
+  const grd = gctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  grd.addColorStop(0.0, 'rgba(255, 244, 180, 0.95)');
+  grd.addColorStop(0.35, 'rgba(251, 191, 36, 0.48)');
+  grd.addColorStop(0.7, 'rgba(245, 158, 11, 0.14)');
+  grd.addColorStop(1.0, 'rgba(245, 158, 11, 0.0)');
+  gctx.fillStyle = grd;
+  gctx.fillRect(0, 0, 64, 64);
+  const lampHaloTex = new THREE.CanvasTexture(glowCanvas);
+  const lampHaloMat = new THREE.SpriteMaterial({
+    map: lampHaloTex, transparent: true, opacity: 0.0,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const towerCapMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.06, roughness: 0.4 });
+  let lampCount = 0;
+  let dustPoints = null;
+  let rainLines = null;
+  let ambientBirds = [];
+  let ambientWeeds = [];
+  let curWeatherType = 'dust';
+
+  function addLampGlow(x, y, z, scale = 1.0) {
+    const bulb = new THREE.Mesh(lampBulbGeo, lampBulbMat);
+    bulb.position.set(x, y, z);
+    bulb.scale.setScalar(scale);
+    lampGlowGroup.add(bulb);
+    const halo = new THREE.Sprite(lampHaloMat);
+    halo.position.set(x, y, z);
+    halo.scale.setScalar(scale * 3.8);
+    lampGlowGroup.add(halo);
+    lampCount += 1;
+  }
+
+  function rebuildAtmosphere() {
+    clearGroup(atmosphereGroup);
+    dustPoints = null;
+    rainLines = null;
+    ambientBirds = [];
+    ambientWeeds = [];
+    curWeatherType = state.world === 'city' ? 'rain' : 'dust';
+
+    // Weather particles: off on Low (tier 0), light on Med (1), lush on High (2)
+    if (activeQuality > 0) {
+      if (state.world === 'desert') {
+        const count = activeQuality === 1 ? 85 : 170;
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          pos[i * 3]     = (Math.random() - 0.5) * 140;
+          pos[i * 3 + 1] = 0.8 + Math.random() * 14;
+          pos[i * 3 + 2] = (Math.random() - 0.5) * 100;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({ color: 0xf3d9a4, size: 0.45, transparent: true, opacity: 0.42, depthWrite: false });
+        dustPoints = new THREE.Points(geo, mat);
+        atmosphereGroup.add(dustPoints);
+      } else {
+        const count = activeQuality === 1 ? 100 : 220;
+        const pos = new Float32Array(count * 6);
+        for (let i = 0; i < count; i++) {
+          const x = (Math.random() - 0.5) * 140;
+          const y = Math.random() * 34;
+          const z = (Math.random() - 0.5) * 100;
+          pos[i * 6]     = x;       pos[i * 6 + 1] = y;       pos[i * 6 + 2] = z;
+          pos[i * 6 + 3] = x - 0.3; pos[i * 6 + 4] = y - 2.3; pos[i * 6 + 5] = z;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.LineBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.32, depthWrite: false });
+        rainLines = new THREE.LineSegments(geo, mat);
+        atmosphereGroup.add(rainLines);
+      }
+
+      // Ambient birds (simple animated V-wing flapping shapes)
+      const birdCount = state.world === 'desert'
+        ? (activeQuality === 1 ? 3 : 5)
+        : (activeQuality === 1 ? 2 : 4);
+      const wingGeo = new THREE.BoxGeometry(1.1, 0.08, 0.34);
+      const birdMat = new THREE.MeshBasicMaterial({ color: state.world === 'desert' ? 0x3b2616 : 0xe2e8f0 });
+      for (let i = 0; i < birdCount; i++) {
+        const grp = new THREE.Group();
+        const wl = new THREE.Mesh(wingGeo, birdMat); wl.position.x = -0.45;
+        const wr = new THREE.Mesh(wingGeo, birdMat); wr.position.x =  0.45;
+        grp.add(wl, wr);
+        atmosphereGroup.add(grp);
+        ambientBirds.push({
+          grp, wl, wr,
+          cx: (Math.random() - 0.5) * 28,
+          cz: (Math.random() - 0.5) * 16,
+          rx: 22 + Math.random() * 20,
+          rz: 12 + Math.random() * 14,
+          y: (state.world === 'city' ? 22 : 14) + Math.random() * 5,
+          spd: 0.20 + Math.random() * 0.14,
+          ang: Math.random() * Math.PI * 2,
+          flapPh: Math.random() * 6.28
+        });
+      }
+
+      // Desert rolling tumbleweeds (kept outside track bounds)
+      if (state.world === 'desert') {
+        const wCount = activeQuality === 1 ? 2 : 4;
+        const wGeo = new THREE.DodecahedronGeometry(0.62, 0);
+        const wMat = new THREE.MeshStandardMaterial({ color: 0x92623a, roughness: 0.96, wireframe: true });
+        for (let i = 0; i < wCount; i++) {
+          const m = new THREE.Mesh(wGeo, wMat);
+          const z = (i % 2 === 0 ? 1 : -1) * (25 + Math.random() * 12);
+          m.position.set(-60 + i * 32, 0.65, z);
+          atmosphereGroup.add(m);
+          ambientWeeds.push({ mesh: m, speed: 3.2 + Math.random() * 2.0, phase: Math.random() * 6.28, baseZ: z });
+        }
+      }
+    }
+    applyDayNightLighting();
+  }
+
+  // Day/Night color palettes (0.0 midnight, 0.24 dawn, 0.36 day, 0.72 sunset, 0.86 dusk)
+  const _cSky = new THREE.Color();
+  const _cFog = new THREE.Color();
+  const _cSun = new THREE.Color();
+  const _cHemi = new THREE.Color();
+  const _cA = new THREE.Color();
+  const _cB = new THREE.Color();
+
+  const LIGHT_KEYS = {
+    desert: [
+      { p: 0.00, sky: 0x16264a, fog: 0x1f3052, sun: 0xa6bef0, hemi: 0x45608a, sunI: 0.68, hemiI: 0.68, fillI: 0.36, night: 1.0 },
+      { p: 0.22, sky: 0xf4a261, fog: 0xe9b88a, sun: 0xffc68f, hemi: 0xf7d0a8, sunI: 1.08, hemiI: 0.85, fillI: 0.36, night: 0.28 },
+      { p: 0.38, sky: 0xcfe8f7, fog: 0xe6d2b5, sun: 0xfff4d6, hemi: 0xfff6e5, sunI: 1.45, hemiI: 1.05, fillI: 0.42, night: 0.0 },
+      { p: 0.68, sky: 0xcfe8f7, fog: 0xe6d2b5, sun: 0xfff4d6, hemi: 0xfff6e5, sunI: 1.40, hemiI: 1.02, fillI: 0.40, night: 0.0 },
+      { p: 0.80, sky: 0xe78f5c, fog: 0xc98a64, sun: 0xff9e66, hemi: 0xdca082, sunI: 0.95, hemiI: 0.78, fillI: 0.32, night: 0.45 },
+      { p: 0.92, sky: 0x1b2c52, fog: 0x24365c, sun: 0xa6bef0, hemi: 0x45608a, sunI: 0.70, hemiI: 0.70, fillI: 0.36, night: 0.95 },
+      { p: 1.00, sky: 0x16264a, fog: 0x1f3052, sun: 0xa6bef0, hemi: 0x45608a, sunI: 0.68, hemiI: 0.68, fillI: 0.36, night: 1.0 }
+    ],
+    city: [
+      { p: 0.00, sky: 0x101e3d, fog: 0x1a2c4f, sun: 0x9ab8f2, hemi: 0x3b5685, sunI: 0.72, hemiI: 0.70, fillI: 0.40, night: 1.0 },
+      { p: 0.22, sky: 0xd9967a, fog: 0x9aa4c2, sun: 0xffcb9c, hemi: 0xd9b8b0, sunI: 1.04, hemiI: 0.82, fillI: 0.38, night: 0.32 },
+      { p: 0.38, sky: 0x9ec5eb, fog: 0xb7cde6, sun: 0xfff4d6, hemi: 0xeff6ff, sunI: 1.40, hemiI: 1.02, fillI: 0.45, night: 0.0 },
+      { p: 0.68, sky: 0x9ec5eb, fog: 0xb7cde6, sun: 0xfff4d6, hemi: 0xeff6ff, sunI: 1.38, hemiI: 1.00, fillI: 0.42, night: 0.0 },
+      { p: 0.80, sky: 0x7b6ba8, fog: 0x626b96, sun: 0xffa67a, hemi: 0x9a8ec4, sunI: 0.92, hemiI: 0.76, fillI: 0.36, night: 0.50 },
+      { p: 0.92, sky: 0x152547, fog: 0x1f3257, sun: 0x9ab8f2, hemi: 0x3b5685, sunI: 0.72, hemiI: 0.70, fillI: 0.40, night: 0.95 },
+      { p: 1.00, sky: 0x101e3d, fog: 0x1a2c4f, sun: 0x9ab8f2, hemi: 0x3b5685, sunI: 0.72, hemiI: 0.70, fillI: 0.40, night: 1.0 }
+    ]
+  };
+
+  function applyDayNightLighting() {
+    const keys = LIGHT_KEYS[state.world] || LIGHT_KEYS.desert;
+    const enabled = (state.settings.dayNight !== false) && activeQuality > 0;
+    const ph = enabled ? dayNightPhase : 0.42;
+
+    let k0 = keys[0], k1 = keys[1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (ph >= keys[i].p && ph <= keys[i + 1].p) {
+        k0 = keys[i]; k1 = keys[i + 1]; break;
+      }
+    }
+    const span = Math.max(0.0001, k1.p - k0.p);
+    const u = (ph - k0.p) / span;
+
+    _cSky.copy(_cA.setHex(k0.sky)).lerp(_cB.setHex(k1.sky), u);
+    _cFog.copy(_cA.setHex(k0.fog)).lerp(_cB.setHex(k1.fog), u);
+    _cSun.copy(_cA.setHex(k0.sun)).lerp(_cB.setHex(k1.sun), u);
+    _cHemi.copy(_cA.setHex(k0.hemi)).lerp(_cB.setHex(k1.hemi), u);
+
+    scene.background = _cSky;
+    if (scene.fog) {
+      scene.fog.color.copy(_cFog);
+      const nightVal = THREE.MathUtils.lerp(k0.night, k1.night, u);
+      scene.fog.near = THREE.MathUtils.lerp(98, 72, nightVal);
+      scene.fog.far  = THREE.MathUtils.lerp(250, 195, nightVal);
+    }
+    sunLight.color.copy(_cSun);
+    sunLight.intensity = THREE.MathUtils.lerp(k0.sunI, k1.sunI, u);
+    hemiLight.color.copy(_cHemi);
+    hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiI, k1.hemiI, u);
+    fillLight.intensity = THREE.MathUtils.lerp(k0.fillI, k1.fillI, u);
+
+    // Move sun along gentle arc (only when day/night active)
+    const ang = (ph - 0.25) * Math.PI * 2;
+    sunLight.position.set(Math.cos(ang) * 65, 38 + Math.max(0, Math.sin(ang)) * 55, 45);
+
+    // Glow lamps, station lights & tower caps smoothly at night (O(1) shared material update)
+    nightFactor = THREE.MathUtils.lerp(k0.night, k1.night, u);
+    lampBulbMat.opacity = 0.22 + nightFactor * 0.78;
+    lampHaloMat.opacity = nightFactor * 0.92;
+    towerCapMat.emissiveIntensity = 0.05 + nightFactor * 0.42;
+  }
+
+  function updateAtmosphere(dt) {
+    if (activeQuality > 0 && state.settings.dayNight !== false && !document.hidden) {
+      dayNightPhase = (dayNightPhase + dt / DAY_CYCLE_SEC) % 1.0;
+    }
+    applyDayNightLighting();
+
+    if (dustPoints) {
+      const arr = dustPoints.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i] += 2.8 * dt;
+        arr[i + 1] += Math.sin(perfTime * 0.8 + i) * 0.25 * dt;
+        if (arr[i] > 70) arr[i] = -70;
+      }
+      dustPoints.geometry.attributes.position.needsUpdate = true;
+    }
+    if (rainLines) {
+      const arr = rainLines.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 6) {
+        const dx = -4.2 * dt, dy = -26.0 * dt;
+        arr[i] += dx; arr[i + 1] += dy;
+        arr[i + 3] += dx; arr[i + 4] += dy;
+        if (arr[i + 1] < 0) {
+          const nx = (Math.random() - 0.5) * 140;
+          const ny = 28 + Math.random() * 8;
+          arr[i] = nx; arr[i + 1] = ny;
+          arr[i + 3] = nx - 0.3; arr[i + 4] = ny - 2.3;
+        }
+      }
+      rainLines.geometry.attributes.position.needsUpdate = true;
+    }
+    for (const b of ambientBirds) {
+      b.ang += b.spd * dt;
+      b.flapPh += 8.5 * dt;
+      const x = b.cx + Math.cos(b.ang) * b.rx;
+      const z = b.cz + Math.sin(b.ang) * b.rz;
+      b.grp.position.set(x, b.y + Math.sin(b.flapPh * 0.25) * 0.6, z);
+      b.grp.rotation.y = -b.ang;
+      const flap = Math.sin(b.flapPh) * 0.55;
+      b.wl.rotation.z = flap;
+      b.wr.rotation.z = -flap;
+    }
+    for (const w of ambientWeeds) {
+      w.mesh.position.x += w.speed * dt;
+      w.mesh.position.y = 0.62 + Math.abs(Math.sin(perfTime * 2.4 + w.phase)) * 0.7;
+      w.mesh.rotation.z -= w.speed * 0.9 * dt;
+      w.mesh.rotation.x += 0.7 * dt;
+      if (w.mesh.position.x > 74) w.mesh.position.x = -74;
+    }
+  }
+
+  function buildRoutePointsForWorld(worldId) {
+    const def = WORLD_DEFS[worldId];
+    const pts = [];
+    const unlockedMap = state.plots[worldId] || {};
+    const insertMap = new Map();
+    for (const p of def.plots) {
+      if (unlockedMap[p.id]) {
+        insertMap.set(p.insertAfter, p.extraPts);
+      }
+    }
+    for (let i = 0; i < def.basePoints.length; i++) {
+      const a = def.basePoints[i];
+      pts.push(new THREE.Vector3(a[0], a[1], a[2]));
+      if (insertMap.has(i)) {
+        for (const e of insertMap.get(i)) pts.push(new THREE.Vector3(e[0], e[1], e[2]));
+      }
+    }
+    return pts;
+  }
+
+  function findClosestS(pointVec) {
+    let best = routeLUT[0], bestD = Infinity;
+    for (const row of routeLUT) {
+      const d = row.pos.distanceToSquared(pointVec);
+      if (d < bestD) { bestD = d; best = row; }
+    }
+    return best;
+  }
+
+  function sampleRoute(s) {
+    const wrapped = ((s % routeLen) + routeLen) % routeLen;
+    const f = (wrapped / routeLen) * ROUTE_SAMPLES;
+    const i0 = Math.floor(f) % ROUTE_SAMPLES;
+    const i1 = (i0 + 1) % ROUTE_SAMPLES;
+    const t = f - Math.floor(f);
+    const a = routeLUT[i0], b = routeLUT[i1];
+    return {
+      s: wrapped,
+      pos: new THREE.Vector3().lerpVectors(a.pos, b.pos, t),
+      tan: new THREE.Vector3().lerpVectors(a.tan, b.tan, t).normalize(),
+      curv: a.curv + (b.curv - a.curv) * t,
+      signedCurv: a.signedCurv + (b.signedCurv - a.signedCurv) * t
+    };
+  }
+
+  function buildTrackGeometry() {
+    clearGroup(trackGroup);
+    const pts = buildRoutePointsForWorld(state.world);
+    routeCurve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.45);
+    routeLen = routeCurve.getLength();
+    routeLUT = [];
+
+    for (let i = 0; i < ROUTE_SAMPLES; i++) {
+      const u = i / ROUTE_SAMPLES;
+      const pos = routeCurve.getPointAt(u);
+      const tan = routeCurve.getTangentAt(u).normalize();
+      routeLUT.push({ u, s: u * routeLen, pos, tan, curv: 0, signedCurv: 0 });
+    }
+    // Compute smoothed signed curvature (turning rate rad/unit)
+    for (let i = 0; i < ROUTE_SAMPLES; i++) {
+      const prev = routeLUT[(i - 5 + ROUTE_SAMPLES) % ROUTE_SAMPLES].tan;
+      const next = routeLUT[(i + 5) % ROUTE_SAMPLES].tan;
+      const ds = (10 / ROUTE_SAMPLES) * routeLen;
+      const crossY = prev.z * next.x - prev.x * next.z;
+      const dot = THREE.MathUtils.clamp(prev.dot(next), -1, 1);
+      const ang = Math.acos(dot);
+      const signed = (crossY >= 0 ? 1 : -1) * ang / Math.max(0.1, ds);
+      routeLUT[i].curv = Math.abs(signed);
+      routeLUT[i].signedCurv = signed;
+    }
+
+    const def = WORLD_DEFS[state.world];
+    const up = new THREE.Vector3(0, 1, 0);
+
+    // Ballast bed ribbon
+    const bedSegs = Math.min(360, Math.round(routeLen * 1.9));
+    const bedVerts = [], bedIdx = [];
+    const railLVerts = [], railRVerts = [], railIdx = [];
+    const halfBed = 1.65, halfGauge = 0.62, railW = 0.14;
+
+    for (let i = 0; i <= bedSegs; i++) {
+      const s = (i / bedSegs) * routeLen;
+      const samp = sampleRoute(s);
+      const right = new THREE.Vector3().crossVectors(samp.tan, up).normalize();
+      const pL = samp.pos.clone().addScaledVector(right, -halfBed);
+      const pR = samp.pos.clone().addScaledVector(right, halfBed);
+      bedVerts.push(pL.x, 0.10, pL.z, pR.x, 0.10, pR.z);
+
+      for (const side of [-1, 1]) {
+        const dst = side < 0 ? railLVerts : railRVerts;
+        const c = samp.pos.clone().addScaledVector(right, side * halfGauge);
+        dst.push(
+          c.x - right.x * railW, 0.34, c.z - right.z * railW,
+          c.x + right.x * railW, 0.34, c.z + right.z * railW
+        );
+      }
+      if (i < bedSegs) {
+        const k = i * 2;
+        bedIdx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        railIdx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+
+    const bedGeo = new THREE.BufferGeometry();
+    bedGeo.setAttribute('position', new THREE.Float32BufferAttribute(bedVerts, 3));
+    bedGeo.setIndex(bedIdx);
+    bedGeo.computeVertexNormals();
+    const bedMesh = new THREE.Mesh(bedGeo, new THREE.MeshStandardMaterial({ color: def.railBed, roughness: 0.96, side: THREE.DoubleSide }));
+    bedMesh.receiveShadow = true;
+    trackGroup.add(bedMesh);
+
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.30, metalness: 0.76, side: THREE.DoubleSide });
+    for (const rv of [railLVerts, railRVerts]) {
+      const rGeo = new THREE.BufferGeometry();
+      rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3));
+      rGeo.setIndex(railIdx);
+      rGeo.computeVertexNormals();
+      const rm = new THREE.Mesh(rGeo, railMat);
+      rm.receiveShadow = true;
+      trackGroup.add(rm);
+    }
+
+    // Instanced wooden sleepers (single draw call — fast on mobile!)
+    const sleeperCount = Math.max(40, Math.floor(routeLen / 1.15));
+    const slGeo = new THREE.BoxGeometry(2.05, 0.14, 0.28);
+    const slMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.92 });
+    const sleepers = new THREE.InstancedMesh(slGeo, slMat, sleeperCount);
+    sleepers.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < sleeperCount; i++) {
+      const samp = sampleRoute((i / sleeperCount) * routeLen);
+      dummy.position.set(samp.pos.x, 0.18, samp.pos.z);
+      dummy.rotation.set(0, Math.atan2(samp.tan.x, samp.tan.z), 0);
+      dummy.updateMatrix();
+      sleepers.setMatrixAt(i, dummy.matrix);
+    }
+    sleepers.instanceMatrix.needsUpdate = true;
+    trackGroup.add(sleepers);
+
+    // Bridges over both river crossings (south and north straightaways)
+    if (def.hasRiver) {
+      const riverX = def.riverZ.x;
+      const hints = [
+        [riverX, 0, def.bridgeHint[2]],
+        [riverX, 0, -def.bridgeHint[2]]
+      ];
+      for (const h of hints) {
+        const bh = findClosestS(new THREE.Vector3(h[0], 0, h[2]));
+        const br = cloneSlot('bridge', 1.0);
+        br.scale.set(1.05, 0.42, 0.62);
+        br.position.set(bh.pos.x, -0.78, bh.pos.z);
+        br.rotation.y = Math.atan2(bh.tan.x, bh.tan.z) + Math.PI / 2;
+        trackGroup.add(br);
+      }
+    }
+  }
+
+  function clearGroup(grp) {
+    while (grp.children.length) {
+      grp.remove(grp.children[0]);
+    }
+  }
+
+  function clearBadges() {
+    overlaysEl.innerHTML = '';
+    badgeEls.clear();
+  }
+
+  function addProp(slot, x, z, rotY = 0, scale = 1.0, y = 0) {
+    const obj = cloneSlot(slot, scale);
+    obj.position.set(x, y, z);
+    obj.rotation.y = rotY;
+    propsGroup.add(obj);
+    return obj;
+  }
+
+  function buildWorldPropsAndStations(animatePlotId = null) {
+    clearGroup(propsGroup);
+    clearBadges();
+    activeStations = [];
+    plotMarkers = [];
+    movingCars = [];
+    lampCount = 0;
+    clearGroup(lampGlowGroup);
+    propsGroup.add(lampGlowGroup);
+
+    const def = WORLD_DEFS[state.world];
+    scene.background = new THREE.Color(def.sky);
+    scene.fog = new THREE.Fog(def.fog, def.fogNear, def.fogFar);
+
+    // Ground slab (wide enough to cover all zoom/pan angles seamlessly)
+    const gMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(280, 3, 220),
+      new THREE.MeshStandardMaterial({ color: def.groundColor, roughness: 0.96 })
+    );
+    gMesh.position.y = -1.5;
+    gMesh.receiveShadow = true;
+    propsGroup.add(gMesh);
+
+    // Water channel / river
+    if (def.hasRiver) {
+      const rv = def.riverZ;
+      const water = new THREE.Mesh(
+        new THREE.BoxGeometry(rv.width, 0.22, rv.length),
+        new THREE.MeshStandardMaterial({ color: def.waterColor, roughness: 0.25, metalness: 0.2, transparent: true, opacity: 0.88 })
+      );
+      water.position.set(rv.x, -0.04, 0);
+      water.receiveShadow = true;
+      propsGroup.add(water);
+
+      const bed = new THREE.Mesh(
+        new THREE.BoxGeometry(rv.width + 1.4, 0.16, rv.length + 1),
+        new THREE.MeshStandardMaterial({ color: state.world === 'city' ? 0x1e293b : 0x8f6b47, roughness: 0.9 })
+      );
+      bed.position.set(rv.x, -0.11, 0);
+      propsGroup.add(bed);
+    }
+
+    // Simple paved road strip for cars (wider 2-lane avenue in Nova Metroplex)
+    const roadZ = state.world === 'city' ? 32 : 29;
+    const roadW = state.world === 'city' ? 6.8 : 4.6;
+    const road = new THREE.Mesh(
+      new THREE.BoxGeometry(116, 0.08, roadW),
+      new THREE.MeshStandardMaterial({ color: state.world === 'city' ? 0x1f2937 : 0x7c634a, roughness: 0.95 })
+    );
+    road.position.set(0, 0.02, roadZ);
+    road.receiveShadow = true;
+    propsGroup.add(road);
+
+    // Animated cars on the road (more lively traffic in the city)
+    const carCount = state.world === 'city' ? 6 : 2;
+    for (let i = 0; i < carCount; i++) {
+      const laneOff = state.world === 'city' ? (i % 2 === 0 ? -1.55 : 1.55) : (i % 2 === 0 ? -1.0 : 1.0);
+      const c = addProp('car', -48 + i * (96 / carCount), roadZ + laneOff, i % 2 === 0 ? Math.PI / 2 : -Math.PI / 2, 1.0);
+      movingCars.push({ mesh: c, min: -52, max: 52, dir: i % 2 === 0 ? 1 : -1, speed: 5.5 + (i % 3) * 1.4 });
+    }
+
+    // Stations (base stations + unlocked plot stations)
+    const up = new THREE.Vector3(0, 1, 0);
+    const allStDefs = def.baseStations.map(st => ({ id: st.id, name: st.name, hintPt: st.hintPt, plotId: null }));
+    for (const p of def.plots) {
+      if (state.plots[state.world] && state.plots[state.world][p.id]) {
+        allStDefs.push({ id: 'st_' + p.id, name: p.stName, hintPt: p.signPt, plotId: p.id });
+      }
+    }
+
+    for (const st of allStDefs) {
+      if (!state.stationLevels[st.id]) state.stationLevels[st.id] = 1;
+      const closest = findClosestS(new THREE.Vector3(st.hintPt[0], 0, st.hintPt[2]));
+      const right = new THREE.Vector3().crossVectors(closest.tan, up).normalize();
+      // Place station slightly outside the track loop (away from origin)
+      const awaySign = closest.pos.dot(right) >= 0 ? 1 : -1;
+      const stPos = closest.pos.clone().addScaledVector(right, awaySign * 4.4);
+      const stObj = cloneSlot(def.stationModel, 1.0);
+      stObj.position.set(stPos.x, 0, stPos.z);
+      stObj.rotation.y = Math.atan2(closest.tan.x, closest.tan.z) + (awaySign > 0 ? -Math.PI / 2 : Math.PI / 2);
+      propsGroup.add(stObj);
+      addLampGlow(stPos.x, state.world === 'city' ? 4.2 : 3.2, stPos.z, 1.35);
+
+      if (animatePlotId && st.plotId === animatePlotId) {
+        stObj.scale.set(0.01, 0.01, 0.01);
+        buildAnimations.push({ obj: stObj, t: 0, dur: 1.15 });
+      }
+
+      const badge = document.createElement('div');
+      badge.className = 'world-badge';
+      badge.innerHTML = `<span class="lv-pill">LV ${state.stationLevels[st.id]}</span><span>${st.name}</span>`;
+      overlaysEl.appendChild(badge);
+      badgeEls.set(st.id, badge);
+
+      activeStations.push({
+        id: st.id, name: st.name, s: closest.s, u: closest.u,
+        pos: closest.pos.clone(), badgePos: new THREE.Vector3(stPos.x, 5.2, stPos.z),
+        mesh: stObj, badgeEl: badge, plotId: st.plotId
+      });
+    }
+    activeStations.sort((a, b) => a.s - b.s);
+
+    // Locked "Under Construction" plots
+    for (const p of def.plots) {
+      if (state.plots[state.world] && state.plots[state.world][p.id]) continue;
+      const px = p.signPt[0], pz = p.signPt[2];
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(11, 0.25, 9),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.95 })
+      );
+      pad.position.set(px, 0.12, pz);
+      pad.receiveShadow = true;
+      propsGroup.add(pad);
+
+      // Striped construction barriers
+      for (const bx of [-4.2, 4.2]) {
+        const cone = boxPart(0.8, 1.3, 0.8, 0xf97316, px + bx, 0.75, pz + 3.2);
+        propsGroup.add(cone);
+        const cone2 = boxPart(0.8, 1.3, 0.8, 0xf97316, px + bx, 0.75, pz - 3.2);
+        propsGroup.add(cone2);
+      }
+      const girder = boxPart(7.2, 0.4, 0.6, 0xfbbf24, px, 0.45, pz);
+      propsGroup.add(girder);
+      const badge = document.createElement('button');
+      badge.type = 'button';
+      badge.className = 'world-badge plot-locked';
+      badge.innerHTML = `<span class="lv-pill">🏗️</span><span>Under Construction • ${fmtCash(p.cost)}</span>`;
+      badge.addEventListener('click', () => unlockPlot(p.id));
+      overlaysEl.appendChild(badge);
+      badgeEls.set('plot_' + p.id, badge);
+      plotMarkers.push({ ...p, pos: new THREE.Vector3(px, 3.3, pz), badgeEl: badge });
+    }
+
+    // World-specific scenery
+    if (state.world === 'desert') {
+      const rocks = [[-16, -2], [-2, 4], [10, -4], [-34, 4], [34, -3], [-68, -22], [72, 18], [40, -34], [-40, -34], [65, -30], [-70, 20]];
+      rocks.forEach(([x, z], i) => addProp('rock', x, z, i * 1.1, 0.8 + (i % 3) * 0.35));
+
+      const cacti = [[-22, 6], [-8, 5], [4, -4], [31, 4], [38, -2], [-37, -5], [-49, -24], [48, 22], [12, 34], [-18, 36], [56, 30], [-60, 28]];
+      cacti.forEach(([x, z], i) => addProp('cactus', x, z, i * 0.8, 0.9 + (i % 3) * 0.2));
+
+      const houses = [[-14, 24], [-4, 24], [6, 24], [-22, -26], [30, -26]];
+      houses.forEach(([x, z], i) => addProp('house', x, z, i < 3 ? 0 : Math.PI, 1.0));
+
+      const horses = [[-24, 24], [-21, 22.5], [33, -23.5]];
+      horses.forEach(([x, z], i) => addProp('horse', x, z, i * 1.5 + 0.4, 1.0));
+
+      const fences = [[-26, 26], [-23, 26], [-20, 26], [31, -22], [34, -22]];
+      fences.forEach(([x, z]) => addProp('fence', x, z, 0, 1.0));
+
+      const trees = [[-10, -1], [27, 8], [-15, 29], [28, 26]];
+      trees.forEach(([x, z], i) => addProp('tree', x, z, i * 0.7, 0.9));
+
+      const lamps = [[-10, 21.5], [10, 21.5], [-10, -19.5], [10, -19.5]];
+      lamps.forEach(([x, z]) => { addProp('street_lamp', x, z, 0, 1.0); addLampGlow(x, 3.0, z, 1.0); });
+    } else {
+      // Nova Metroplex city towers, parks, street lamps & trees
+      const towers = [
+        [-10, 0, 9, 13, 8, 0x3b82f6], [2, -2, 8, 17, 8, 0x6366f1], [14, 2, 7, 11, 7, 0x0ea5e9],
+        [-34, 3, 7, 10, 7, 0x64748b], [32, -2, 7, 12, 8, 0x475569],
+        [-36, -30, 9, 16, 8, 0x1e3a8a], [24, -30, 8, 19, 8, 0x4f46e5], [42, -32, 9, 14, 8, 0x334155],
+        [-14, 41, 8, 10, 7, 0x334155], [8, 41, 9, 12, 8, 0x0284c7], [28, 41, 8, 15, 8, 0x6366f1]
+      ];
+      towers.forEach(([x, z, w, h, d, col]) => {
+        const b = boxPart(w, h, d, col, x, h / 2, z);
+        propsGroup.add(b);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.45, d + 0.3), towerCapMat);
+        cap.position.set(x, h + 0.22, z);
+        propsGroup.add(cap);
+      });
+      const parkTrees = [[-2, 7], [6, 8], [22, -6], [-32, -6], [-6, 26], [14, 26], [34, 26], [-34, 26], [-18, -26], [16, -26]];
+      parkTrees.forEach(([x, z], i) => addProp(i % 2 === 0 ? 'tree' : 'pine_tree', x, z, i * 0.9, 1.05));
+      const cityHouses = [[-16, 26], [4, 26], [24, 26]];
+      cityHouses.forEach(([x, z]) => addProp('house', x, z, 0, 0.95));
+      const cityLamps = [[-14, 22.5], [0, 22.5], [14, 22.5], [28, 22.5], [-14, -22.5], [0, -22.5], [14, -22.5]];
+      cityLamps.forEach(([x, z]) => { addProp('street_lamp', x, z, 0, 1.0); addLampGlow(x, 3.0, z, 1.05); });
+      addProp('rock', -4, 3, 0.4, 0.7);
+      addProp('fence', 0, 25, 0, 1.0);
+      addProp('horse', 3, 25, 1.2, 0.9); // subtle city park statue/mount using fallback slot
+    }
+  }
+
+  /* Train paint & cargo helpers */
+  function applyPaintToObject(obj, paintId) {
+    const paint = getPaintDef(paintId);
+    // Add crisp livery stripe banner sized to object bounds so paint changes are visible on atlas-textured GLBs
+    let stripe = obj.getObjectByName('paint_livery_band');
+    if (!stripe) {
+      obj.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(obj);
+      const sz = new THREE.Vector3(1.75, 1.4, 3.0);
+      const ctr = new THREE.Vector3(0, 0.7, 0);
+      if (!b.isEmpty()) { b.getSize(sz); b.getCenter(ctr); }
+      stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.max(0.6, sz.x * 1.03), Math.max(0.08, sz.y * 0.08), Math.max(0.8, sz.z * 0.56)),
+        new THREE.MeshStandardMaterial({ color: paint.hex, roughness: 0.4, metalness: 0.25 })
+      );
+      stripe.name = 'paint_livery_band';
+      stripe.position.set(ctr.x, b.min.y + sz.y * 0.34, ctr.z);
+      obj.add(stripe);
+    } else {
+      stripe.material.color.set(paint.hex);
+    }
+    obj.traverse(ch => {
+      if (!ch.isMesh || !ch.material || ch.name === 'paint_livery_band') return;
+      if (ch.userData.baseColorHex == null && ch.material.color) {
+        ch.userData.baseColorHex = ch.material.color.getHex();
+      }
+      if (ch.material.color && ch.userData.baseColorHex != null) {
+        if (!paint.tint) {
+          ch.material.color.setHex(ch.userData.baseColorHex);
+        } else {
+          const base = new THREE.Color(ch.userData.baseColorHex);
+          const tint = new THREE.Color(paint.tint);
+          ch.material.color.copy(base).lerp(tint, ch.material.map ? 0.38 : 0.62);
+        }
+      }
+    });
+  }
+
+  function attachCargoVisual(wagonMesh, cargoType) {
+    const cargoGroup = new THREE.Group();
+    cargoGroup.name = 'cargo_load';
+    if (cargoType === 'crates') {
+      cargoGroup.add(boxPart(0.85, 0.62, 0.9, 0xd97706, -0.25, 1.05, -0.58));
+      cargoGroup.add(boxPart(0.82, 0.56, 0.9, 0xca8a04,  0.22, 1.02,  0.48));
+      cargoGroup.add(boxPart(0.72, 0.52, 0.72, 0x92400e, -0.05, 1.56, -0.1));
+    } else if (cargoType === 'boxes') {
+      cargoGroup.add(boxPart(1.18, 0.35, 2.05, 0x38bdf8, 0, 2.05, 0));
+      cargoGroup.add(boxPart(0.55, 0.32, 0.55, 0xfbbf24, 0, 2.28, -0.5));
+    } else {
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.28, 0.35, 10),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45 })
+      );
+      cap.position.set(0, 2.38, 0);
+      cargoGroup.add(cap);
+      const glow = boxPart(1.28, 0.14, 1.8, 0xfbbf24, 0, 2.15, 0);
+      cargoGroup.add(glow);
+    }
+    wagonMesh.add(cargoGroup);
+    return cargoGroup;
+  }
+
+  function rebuildTrains(popOpts = null) {
+    clearGroup(trainGroup);
+    trainEntities = [];
+
+    // Lead train uses activeLoco + full visible wagon consist (up to 6 wagons)
+    const fleetIds = [state.activeLoco, ...state.ownedLocos.filter(id => id !== state.activeLoco)].slice(0, 4);
+    const wagonOrder = [];
+    for (const wDef of WAGON_CATALOG) {
+      const cnt = state.wagons[wDef.id] || 0;
+      for (let i = 0; i < cnt; i++) wagonOrder.push(wDef);
+    }
+
+    fleetIds.forEach((locoId, tIdx) => {
+      const locoDef = getLocoDef(locoId);
+      const grp = new THREE.Group();
+      const locoMesh = cloneSlot(locoDef.model, 1.0);
+      applyPaintToObject(locoMesh, state.paint);
+      grp.add(locoMesh);
+      trainGroup.add(grp);
+      if (popOpts && popOpts.locoId === locoId) {
+        grp.scale.set(0.05, 0.05, 0.05);
+        buildAnimations.push({ obj: grp, t: 0, dur: 0.52 });
+      }
+
+      // Lead train carries up to 6 wagons; secondary fleet trains carry up to 3 for lively visuals
+      const visWagons = wagonOrder.slice(0, tIdx === 0 ? 6 : Math.min(3, wagonOrder.length));
+      const wagons = [];
+      let accumOffset = 4.15;
+      visWagons.forEach((wDef, wi) => {
+        const wMesh = cloneSlot(wDef.model, 1.0);
+        applyPaintToObject(wMesh, state.paint);
+        const cargo = attachCargoVisual(wMesh, wDef.cargoType);
+        trainGroup.add(wMesh);
+        if (popOpts && popOpts.popWagon && tIdx === 0 && wi === visWagons.length - 1) {
+          wMesh.scale.set(0.05, 0.05, 0.05);
+          buildAnimations.push({ obj: wMesh, t: 0, dur: 0.48 });
+        }
+        wagons.push({ mesh: wMesh, offset: accumOffset, cargo, roll: 0 });
+        accumOffset += 3.55;
+      });
+
+      const startS = ((tIdx * (routeLen / Math.max(1, fleetIds.length))) + 6) % routeLen;
+      let nextIdx = 0;
+      for (let i = 0; i < activeStations.length; i++) {
+        if (activeStations[i].s > startS) { nextIdx = i; break; }
+      }
+      trainEntities.push({
+        id: 'train_' + tIdx,
+        locoId,
+        smokeType: locoDef.smoke,
+        baseSpeed: locoDef.speed,
+        group: grp,
+        locoMesh,
+        wagons,
+        s: startS,
+        v: locoDef.speed * 0.4,
+        phase: 'accelerating',
+        stopTimer: 0,
+        cargoFill: 1.0,
+        nextStIdx: nextIdx,
+        smokeAcc: 0,
+        chuffAcc: 0,
+        whistled: false
+      });
+    });
+  }
+
+  /* Smoke particle pool */
+  const smokeGeo = new THREE.SphereGeometry(0.42, 7, 6);
+  function spawnSmoke(pos, type) {
+    const maxParticles = activeQuality === 0 ? 18 : (activeQuality === 1 ? 42 : 76);
+    if (smokeParticles.length >= maxParticles) return;
+    const isSteam = type === 'steam';
+    const mat = new THREE.MeshBasicMaterial({
+      color: isSteam ? 0xf8fafc : 0x64748b,
+      transparent: true,
+      opacity: isSteam ? 0.68 : 0.48
+    });
+    const m = new THREE.Mesh(smokeGeo, mat);
+    m.position.copy(pos);
+    particleGroup.add(m);
+    smokeParticles.push({
+      mesh: m,
+      vx: (Math.random() - 0.5) * 0.9,
+      vy: (isSteam ? 2.4 : 1.9) + Math.random() * 0.9,
+      vz: (Math.random() - 0.5) * 0.9,
+      age: 0,
+      life: (isSteam ? 1.5 : 1.1) + Math.random() * 0.5,
+      scale0: isSteam ? 0.45 : 0.35,
+      scale1: isSteam ? 2.1 : 1.45,
+      opacity0: isSteam ? 0.68 : 0.48
+    });
+  }
+
+  function updateSmoke(dt) {
+    for (let i = smokeParticles.length - 1; i >= 0; i--) {
+      const p = smokeParticles[i];
+      p.age += dt;
+      if (p.age >= p.life) {
+        particleGroup.remove(p.mesh);
+        p.mesh.material.dispose();
+        smokeParticles.splice(i, 1);
+        continue;
+      }
+      const k = p.age / p.life;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      const sc = THREE.MathUtils.lerp(p.scale0, p.scale1, k);
+      p.mesh.scale.setScalar(sc);
+      p.mesh.material.opacity = p.opacity0 * (1 - k);
+    }
+  }
+
+  /* Gold coin burst particles on station deliveries (tier-scaled for mobile performance) */
+  const coinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.1, 10);
+  const coinMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.4, roughness: 0.25, metalness: 0.8 });
+  const coinParticles = [];
+
+  function spawnCoinBurst(worldPos) {
+    const burst = activeQuality === 0 ? 3 : (activeQuality === 1 ? 6 : 10);
+    const maxCoins = activeQuality === 0 ? 12 : (activeQuality === 1 ? 24 : 40);
+    for (let i = 0; i < burst; i++) {
+      if (coinParticles.length >= maxCoins) break;
+      const m = new THREE.Mesh(coinGeo, coinMat);
+      m.position.set(worldPos.x, worldPos.y + 0.2, worldPos.z);
+      m.rotation.set(Math.PI / 2, Math.random() * Math.PI, 0);
+      particleGroup.add(m);
+      const ang = (i / burst) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = 2.4 + Math.random() * 2.4;
+      coinParticles.push({
+        mesh: m,
+        vx: Math.cos(ang) * spd,
+        vy: 5.5 + Math.random() * 2.8,
+        vz: Math.sin(ang) * spd,
+        age: 0,
+        life: 0.72 + Math.random() * 0.25
+      });
+    }
+  }
+
+  function updateCoins(dt) {
+    for (let i = coinParticles.length - 1; i >= 0; i--) {
+      const c = coinParticles[i];
+      c.age += dt;
+      if (c.age >= c.life) {
+        particleGroup.remove(c.mesh);
+        coinParticles.splice(i, 1);
+        continue;
+      }
+      c.vy -= 14.5 * dt;
+      c.mesh.position.x += c.vx * dt;
+      c.mesh.position.y += c.vy * dt;
+      c.mesh.position.z += c.vz * dt;
+      c.mesh.rotation.y += 9 * dt;
+      const s = 1 - (c.age / c.life) * 0.65;
+      c.mesh.scale.setScalar(s);
+    }
+  }
+
+  /* Haptics & short screen pulse */
+  function triggerHaptic(pattern) {
+    if (!state || !state.settings || !state.settings.haptics) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try { navigator.vibrate(pattern); } catch (e) {}
+    }
+  }
+
+  function triggerScreenPulse(kind = 'buy') {
+    const el = document.getElementById('fx-pulse');
+    if (!el) return;
+    el.classList.remove('pulse-buy', 'pulse-upgrade');
+    void el.offsetWidth; // restart CSS animation cleanly
+    el.classList.add(kind === 'upgrade' ? 'pulse-upgrade' : 'pulse-buy');
+  }
+
+  /* Camera & input (isometric drag-pan, wheel zoom, pinch zoom, smooth easing, follow mode) */
+  const camState = {
+    target: new THREE.Vector3(0, 0, 2),
+    desiredTarget: new THREE.Vector3(0, 0, 2),
+    zoom: 1.0,
+    desiredZoom: 1.0,
+    minZoom: 0.48,
+    maxZoom: 2.25,
+    baseDist: 86,
+    follow: false
+  };
+  const camOffsetDir = new THREE.Vector3(0.46, 0.72, 0.74).normalize();
+
+  function updateCamera(dt) {
+    if (camState.follow && trainEntities.length > 0) {
+      const p = trainEntities[0].group.position;
+      camState.desiredTarget.set(p.x, 0, p.z);
+    }
+    camState.desiredTarget.x = THREE.MathUtils.clamp(camState.desiredTarget.x, -68, 68);
+    camState.desiredTarget.z = THREE.MathUtils.clamp(camState.desiredTarget.z, -52, 52);
+    camState.desiredZoom = THREE.MathUtils.clamp(camState.desiredZoom, camState.minZoom, camState.maxZoom);
+
+    const k = 1 - Math.exp(-8.5 * Math.min(dt, 0.05));
+    camState.target.lerp(camState.desiredTarget, k);
+    camState.zoom += (camState.desiredZoom - camState.zoom) * k;
+
+    const dist = camState.baseDist * camState.zoom;
+    camera.position.copy(camState.target).addScaledVector(camOffsetDir, dist);
+    camera.lookAt(camState.target);
+  }
+
+  function setFollowMode(on) {
+    camState.follow = !!on;
+    document.getElementById('btn-follow').classList.toggle('on', camState.follow);
+    document.getElementById('btn-follow').textContent = camState.follow ? '🎯 Following' : '🎯 Follow';
+    const sf = document.getElementById('btn-settings-follow');
+    if (sf) {
+      sf.classList.toggle('on', camState.follow);
+      sf.textContent = camState.follow ? 'On' : 'Off';
+    }
+  }
+
+  // Pointer drag + pinch zoom handlers
+  const activePointers = new Map();
+  let lastPinchDist = 0;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 2) {
+      const pts = [...activePointers.values()];
+      lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    const prev = activePointers.get(e.pointerId);
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 1) {
+      if (Math.hypot(dx, dy) > 1 && camState.follow) setFollowMode(false);
+      // Pan along camera ground plane
+      const panScale = 0.085 * camState.zoom;
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      right.y = 0; right.normalize();
+      const fwd = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
+      fwd.y = 0; fwd.normalize();
+      camState.desiredTarget.addScaledVector(right, -dx * panScale);
+      camState.desiredTarget.addScaledVector(fwd, -dy * panScale);
+    } else if (activePointers.size === 2) {
+      const pts = [...activePointers.values()];
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinchDist > 4 && d > 4) {
+        const ratio = lastPinchDist / d;
+        camState.desiredZoom = THREE.MathUtils.clamp(camState.desiredZoom * ratio, camState.minZoom, camState.maxZoom);
+      }
+      lastPinchDist = d;
+    }
+  });
+  function endPointer(e) {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) lastPinchDist = 0;
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 1.12 : 0.89;
+    camState.desiredZoom = THREE.MathUtils.clamp(camState.desiredZoom * factor, camState.minZoom, camState.maxZoom);
+  }, { passive: false });
+
+  // Also support classic touch events for pinch zoom reliability in automated mobile tests
+  let lastTouchPinch = 0;
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      lastTouchPinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (lastTouchPinch > 4 && d > 4) {
+        camState.desiredZoom = THREE.MathUtils.clamp(camState.desiredZoom * (lastTouchPinch / d), camState.minZoom, camState.maxZoom);
+      }
+      lastTouchPinch = d;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', () => { lastTouchPinch = 0; }, { passive: true });
+
+  function projectToScreen(vec3) {
+    const v = vec3.clone().project(camera);
+    return {
+      x: (v.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+      visible: v.z < 1 && v.z > -1
+    };
+  }
+
+  function spawnCashPopup(worldPos, text) {
+    const sc = projectToScreen(worldPos);
+    if (!sc.visible) return;
+    const el = document.createElement('div');
+    el.className = 'cash-float';
+    el.textContent = text;
+    el.style.left = sc.x + 'px';
+    el.style.top = sc.y + 'px';
+    overlaysEl.appendChild(el);
+    setTimeout(() => el.remove(), 1500);
+  }
+
+  /* Train movement physics: braking, station stop (2-3s), acceleration, curve slowdown, wagon sway & cargo */
+  function updateTrains(dt) {
+    if (!routeLUT.length) return;
+    const speedUpgrade = getSpeedMultiplier();
+
+    for (const tr of trainEntities) {
+      const st = activeStations[tr.nextStIdx] || activeStations[0];
+      const samp = sampleRoute(tr.s);
+      // Curve slowdown: straight track = 1.0x, sharp curves down to 0.42x
+      const curveFactor = THREE.MathUtils.clamp(1.0 - samp.curv * 4.8, 0.42, 1.0);
+      const cruiseSpeed = tr.baseSpeed * speedUpgrade * curveFactor;
+
+      if (tr.phase === 'stopped') {
+        tr.v = 0;
+        tr.stopTimer -= dt;
+        // Animate visible cargo unloading then loading
+        const prog = 1 - Math.max(0, tr.stopTimer) / 2.5;
+        tr.cargoFill = prog < 0.45 ? (1 - prog * 1.8) : ((prog - 0.45) / 0.55);
+        tr.cargoFill = THREE.MathUtils.clamp(tr.cargoFill, 0.15, 1.0);
+        if (tr.stopTimer <= 0) {
+          tr.phase = 'accelerating';
+          tr.cargoFill = 1.0;
+          tr.nextStIdx = (tr.nextStIdx + 1) % activeStations.length;
+          tr.whistled = false;
+          if (state.settings.sound) window.TrainAudioHooks.onWhistle(tr.locoId);
+        }
+      } else {
+        // Distance forward along loop to next station
+        let distToSt = (st.s - tr.s + routeLen) % routeLen;
+        if (distToSt < 0.01) distToSt = routeLen;
+        const accel = 5.6 * speedUpgrade;
+        const brake = 6.2 * speedUpgrade;
+        const brakeDist = (tr.v * tr.v) / (2 * brake) + 2.2;
+
+        if (distToSt <= brakeDist) {
+          tr.phase = 'braking';
+          // Smooth eased braking approaching the platform
+          const approachSpeed = Math.max(1.2, Math.sqrt(Math.max(0, 2 * brake * (distToSt - 0.4))));
+          const eased = approachSpeed * THREE.MathUtils.clamp(distToSt / 4.5, 0.28, 1.0);
+          tr.v = THREE.MathUtils.lerp(tr.v, Math.min(cruiseSpeed, eased), 1 - Math.exp(-7 * dt));
+        } else {
+          // Eased acceleration & curve adaptation
+          const rate = tr.v < cruiseSpeed ? accel * (0.45 + 0.55 * (1 - tr.v / Math.max(0.1, cruiseSpeed))) : brake;
+          tr.phase = tr.v < cruiseSpeed - 0.4 ? 'accelerating' : 'cruising';
+          if (tr.v < cruiseSpeed) tr.v = Math.min(cruiseSpeed, tr.v + rate * dt);
+          else tr.v = Math.max(cruiseSpeed, tr.v - rate * dt);
+        }
+
+        const step = tr.v * dt;
+        if (distToSt <= Math.max(0.45, step + 0.25) && tr.phase === 'braking') {
+          // Arrive at station!
+          tr.s = st.s;
+          tr.v = 0;
+          tr.phase = 'stopped';
+          tr.stopTimer = 2.2 + Math.random() * 0.6; // 2.2s–2.8s stop
+          const payout = getDeliveryPayout(tr.locoId, st.id);
+          const cargoUnits = getTrainCargoUnits(tr.locoId);
+          state.stats.deliveries += 1;
+          state.stats.cargoDelivered = (state.stats.cargoDelivered || 0) + cargoUnits;
+          trackQuestEvent('cargo', cargoUnits);
+          trackQuestEvent('deliveries', 1);
+          addCash(payout);
+          spawnCashPopup(st.badgePos, '+' + fmtCash(payout));
+          spawnCoinBurst(st.badgePos);
+          triggerHaptic(10);
+          if (state.settings.sound) window.TrainAudioHooks.onCash(payout);
+        } else {
+          tr.s = (tr.s + step) % routeLen;
+          if (tr.v > 0.8 && state.settings.sound) {
+            tr.chuffAcc += tr.v * dt;
+            if (tr.chuffAcc > 3.2) {
+              tr.chuffAcc = 0;
+              window.TrainAudioHooks.onChuff(tr.locoId, tr.v / Math.max(1, tr.baseSpeed));
+            }
+          }
+        }
+      }
+
+      // Position & orient locomotive along track spline
+      const ls = sampleRoute(tr.s);
+      tr.group.position.set(ls.pos.x, 0.34, ls.pos.z);
+      const yaw = Math.atan2(ls.tan.x, ls.tan.z);
+      tr.group.rotation.set(0, yaw, THREE.MathUtils.clamp(ls.signedCurv * tr.v * 0.04, -0.06, 0.06));
+      tr.group.updateMatrixWorld(true);
+
+      // Steam / diesel smoke particles
+      if (tr.smokeType === 'steam' || tr.smokeType === 'diesel') {
+        const spawnEvery = (tr.smokeType === 'steam' ? 0.14 : 0.24) * (activeQuality === 0 ? 2.2 : (activeQuality === 1 ? 1.3 : 1.0));
+        tr.smokeAcc += dt * (tr.phase === 'stopped' ? 0.45 : 1.0 + tr.v * 0.06);
+        if (tr.smokeAcc >= spawnEvery) {
+          tr.smokeAcc = 0;
+          const stackPos = new THREE.Vector3(0, 3.0, 1.18).applyMatrix4(tr.group.matrixWorld);
+          spawnSmoke(stackPos, tr.smokeType);
+        }
+      }
+
+      // Update trailing wagons with arc-length spacing, visible cargo & turn sway
+      for (let wi = 0; wi < tr.wagons.length; wi++) {
+        const w = tr.wagons[wi];
+        const ws = sampleRoute(tr.s - w.offset);
+        w.mesh.position.set(ws.pos.x, 0.34, ws.pos.z);
+        w.mesh.rotation.y = Math.atan2(ws.tan.x, ws.tan.z);
+        const bob = Math.sin(perfTime * 6.5 + wi * 1.4) * (tr.v > 0.5 ? 0.015 : 0);
+        const targetRoll = THREE.MathUtils.clamp(ws.signedCurv * tr.v * 0.11, -0.14, 0.14) + bob;
+        w.roll += (targetRoll - w.roll) * (1 - Math.exp(-9 * dt));
+        w.mesh.rotation.z = w.roll;
+        if (w.cargo) {
+          w.cargo.scale.y = tr.cargoFill;
+        }
+      }
+    }
+  }
+
+  function updateOverlays() {
+    for (const st of activeStations) {
+      const sc = projectToScreen(st.badgePos);
+      if (sc.visible) {
+        st.badgeEl.style.display = 'flex';
+        st.badgeEl.style.left = sc.x + 'px';
+        st.badgeEl.style.top = sc.y + 'px';
+      } else {
+        st.badgeEl.style.display = 'none';
+      }
+    }
+    for (const pm of plotMarkers) {
+      const sc = projectToScreen(pm.pos);
+      if (sc.visible) {
+        pm.badgeEl.style.display = 'flex';
+        pm.badgeEl.style.left = sc.x + 'px';
+        pm.badgeEl.style.top = sc.y + 'px';
+        pm.badgeEl.classList.toggle('affordable', state.cash >= pm.cost);
+      } else {
+        pm.badgeEl.style.display = 'none';
+      }
+    }
+  }
+
+  function updateBuildAnimations(dt) {
+    for (let i = buildAnimations.length - 1; i >= 0; i--) {
+      const a = buildAnimations[i];
+      a.t += dt;
+      const u = Math.min(1, a.t / a.dur);
+      // Overshoot ease-out back animation
+      const c1 = 1.70158, c3 = c1 + 1;
+      const ease = 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+      const s = Math.max(0.01, ease);
+      a.obj.scale.set(s, s, s);
+      if (u >= 1) {
+        a.obj.scale.set(1, 1, 1);
+        buildAnimations.splice(i, 1);
+      }
+    }
+  }
+
+  function updateMovingCars(dt) {
+    for (const c of movingCars) {
+      c.mesh.position.x += c.dir * c.speed * dt;
+      if (c.dir > 0 && c.mesh.position.x > c.max) c.mesh.position.x = c.min;
+      if (c.dir < 0 && c.mesh.position.x < c.min) c.mesh.position.x = c.max;
+    }
+  }
+
+  function rebuildWorld(worldId, animatePlotId = null) {
+    if (worldId && WORLD_DEFS[worldId]) state.world = worldId;
+    const def = WORLD_DEFS[state.world];
+    document.getElementById('hud-world').textContent = `${def.icon} ${def.name}`;
+    buildTrackGeometry();
+    buildWorldPropsAndStations(animatePlotId);
+    rebuildAtmosphere();
+    rebuildTrains();
+    updateCamera(1);
+    updateHudCash();
+  }
+
+  /* FPS meter & render loop */
+  let perfTime = 0;
+  let lastFrame = performance.now();
+  let fpsFrames = 0;
+  let fpsAcc = 0;
+  let currentFps = 0;
+  let boostTickAcc = 0;
+
+  let renderFrameCount = 0;
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    // Pause rendering & simulation completely while the tab is hidden (saves mobile battery/CPU)
+    if (document.hidden) {
+      lastFrame = now;
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+    lastFrame = now;
+    perfTime += dt;
+
+    updateTrains(dt);
+    updateSmoke(dt);
+    updateCoins(dt);
+    updateMovingCars(dt);
+    updateAtmosphere(dt);
+    updateBuildAnimations(dt);
+    updateCashCounter(dt);
+    updateCamera(dt);
+    renderer.render(scene, camera);
+    renderFrameCount += 1;
+    updateOverlays();
+
+    fpsFrames += 1;
+    fpsAcc += dt;
+    if (fpsAcc >= 0.45) {
+      currentFps = Math.round(fpsFrames / fpsAcc);
+      fpsFrames = 0;
+      fpsAcc = 0;
+      const el = document.getElementById('hud-fps');
+      if (el) el.textContent = `${currentFps} FPS`;
+    }
+    boostTickAcc += dt;
+    if (boostTickAcc >= 0.5) {
+      boostTickAcc = 0;
+      updateBoostUI();
+    }
+    state.stats.playtimeSec = (state.stats.playtimeSec || 0) + dt;
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    applyQuality(activeQuality);
+  });
+
+  /* =========================================================================
+   * 5. ACTIONS: BUY, UPGRADE, PAINT, PLOTS, WORLD SWITCH, AD, DAILY, STORY
+   * ========================================================================= */
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  let displayedCash = state.cash;
+  let lastCashSnap = state.cash;
+
+  function updateCashCounter(dt) {
+    const diff = state.cash - displayedCash;
+    if (Math.abs(diff) < 0.6) {
+      if (displayedCash !== state.cash) {
+        displayedCash = state.cash;
+        document.getElementById('hud-cash').textContent = fmtCash(displayedCash);
+      }
+      return;
+    }
+    const k = 1 - Math.exp(-9.5 * Math.min(dt, 0.08));
+    displayedCash += diff * k;
+    document.getElementById('hud-cash').textContent = fmtCash(displayedCash);
+  }
+
+  function updateHudCash(snap = false) {
+    const cashEl = document.getElementById('hud-cash');
+    if (snap) {
+      displayedCash = state.cash;
+      cashEl.textContent = fmtCash(state.cash);
+    } else if (state.cash > lastCashSnap) {
+      cashEl.classList.remove('cash-bump');
+      void cashEl.offsetWidth;
+      cashEl.classList.add('cash-bump');
+    }
+    lastCashSnap = state.cash;
+    document.getElementById('hud-rate').textContent = fmtCash(estimateIncomePerSec()) + '/s';
+  }
+
+  function updateBoostUI() {
+    const btn = document.getElementById('btn-x2');
+    const pill = document.getElementById('hud-boost');
+    if (isBoostActive()) {
+      const rem = Math.ceil((state.adBoostUntil - Date.now()) / 1000);
+      btn.classList.add('active');
+      btn.textContent = `×2 ${rem}s`;
+      pill.style.display = 'inline';
+      pill.textContent = `×2 (${rem}s)`;
+    } else {
+      btn.classList.remove('active');
+      btn.textContent = '▶ ×2';
+      pill.style.display = 'none';
+    }
+  }
+
+  function buyOrSelectLoco(id) {
+    const def = getLocoDef(id);
+    if (state.ownedLocos.includes(id)) {
+      state.activeLoco = id;
+      rebuildTrains();
+      showToast(`Leading with ${def.name}`);
+      saveState();
+      renderActiveSheet();
+      return true;
+    }
+    if (state.cash < def.cost) {
+      showToast('Not enough cash');
+      return false;
+    }
+    state.cash -= def.cost;
+    state.ownedLocos.push(id);
+    state.activeLoco = id;
+    if (modelRegistry[def.model] && !modelRegistry[def.model].loaded) {
+      ensureSlotsLoaded([def.model]).then(() => rebuildTrains({ locoId: id }));
+    }
+    rebuildTrains({ locoId: id });
+    updateHudCash();
+    checkAchievements();
+    triggerScreenPulse('buy');
+    triggerHaptic([16, 28, 16]);
+    window.TrainAudioHooks.onPurchase();
+    showToast(`Bought ${def.name}!`);
+    saveState();
+    renderActiveSheet();
+    return true;
+  }
+
+  function buyWagon(id) {
+    const cost = getWagonCost(id);
+    if (state.cash < cost) {
+      showToast('Not enough cash');
+      return false;
+    }
+    state.cash -= cost;
+    state.wagons[id] = (state.wagons[id] || 0) + 1;
+    rebuildTrains({ popWagon: true });
+    trackQuestEvent('wagon', 1);
+    updateHudCash();
+    checkAchievements();
+    triggerScreenPulse('buy');
+    triggerHaptic(18);
+    window.TrainAudioHooks.onPurchase();
+    showToast(`Added ${WAGON_CATALOG.find(w => w.id === id).name}`);
+    saveState();
+    renderActiveSheet();
+    return true;
+  }
+
+  function buyUpgrade(id) {
+    const cost = getUpgradeCost(id);
+    if (state.cash < cost) {
+      showToast('Not enough cash');
+      return false;
+    }
+    state.cash -= cost;
+    state.upgrades[id] = (state.upgrades[id] || 0) + 1;
+    trackQuestEvent('upgrade', 1);
+    updateHudCash();
+    checkAchievements();
+    triggerScreenPulse('upgrade');
+    triggerHaptic([14, 24, 20]);
+    window.TrainAudioHooks.onLevelUp();
+    showToast(`${UPGRADE_CATALOG.find(u => u.id === id).name} LV ${state.upgrades[id]}`);
+    saveState();
+    renderActiveSheet();
+    return true;
+  }
+
+  function upgradeStation(stId) {
+    const cost = getStationUpgradeCost(stId);
+    if (state.cash < cost) {
+      showToast('Not enough cash');
+      return false;
+    }
+    state.cash -= cost;
+    state.stationLevels[stId] = (state.stationLevels[stId] || 1) + 1;
+    trackQuestEvent('upgrade', 1);
+    const badge = badgeEls.get(stId);
+    const st = activeStations.find(x => x.id === stId);
+    if (badge && st) {
+      badge.innerHTML = `<span class="lv-pill">LV ${state.stationLevels[stId]}</span><span>${st.name}</span>`;
+    }
+    updateHudCash();
+    triggerScreenPulse('upgrade');
+    triggerHaptic([14, 24, 20]);
+    window.TrainAudioHooks.onLevelUp();
+    showToast(`${st ? st.name : 'Station'} → LV ${state.stationLevels[stId]}`);
+    saveState();
+    renderActiveSheet();
+    return true;
+  }
+
+  function applyPaint(paintId) {
+    if (!PAINT_CATALOG.some(p => p.id === paintId)) return false;
+    state.paint = paintId;
+    trackQuestEvent('paint', 1);
+    for (const tr of trainEntities) {
+      applyPaintToObject(tr.locoMesh, paintId);
+      tr.wagons.forEach(w => applyPaintToObject(w.mesh, paintId));
+    }
+    showToast(`Paint: ${getPaintDef(paintId).name}`);
+    saveState();
+    renderActiveSheet();
+    return true;
+  }
+
+  function unlockPlot(plotId) {
+    const def = WORLD_DEFS[state.world];
+    const plot = def.plots.find(p => p.id === plotId);
+    if (!plot) return false;
+    if (!state.plots[state.world]) state.plots[state.world] = {};
+    if (state.plots[state.world][plotId]) return false;
+    if (state.cash < plot.cost) {
+      showToast(`Need ${fmtCash(plot.cost)} to build ${plot.name}`);
+      return false;
+    }
+    state.cash -= plot.cost;
+    state.plots[state.world][plotId] = true;
+    state.stationLevels['st_' + plotId] = 1;
+    checkAchievements();
+    if (state.settings.sound) window.TrainAudioHooks.onBuild(plotId);
+    triggerScreenPulse('buy');
+    triggerHaptic([22, 35, 22]);
+    rebuildWorld(state.world, plotId);
+    showToast(`🏗️ Route extended through ${plot.name}!`);
+    saveState();
+    renderActiveSheet();
+    return true;
+  }
+
+  function switchWorld(worldId) {
+    if (!WORLD_DEFS[worldId]) return false;
+    if (!state.unlockedWorlds[worldId]) {
+      const cost = WORLD_DEFS[worldId].unlockCost;
+      if (state.cash < cost) {
+        showToast(`Need ${fmtCash(cost)} to unlock ${WORLD_DEFS[worldId].name}`);
+        return false;
+      }
+      state.cash -= cost;
+      state.unlockedWorlds[worldId] = true;
+      checkAchievements();
+      rebuildWorld(worldId);
+      if (worldId === 'city') {
+        ensureSlotsLoaded([...LAZY_WORLD2_SLOTS]).then(() => { if (state.world === 'city') rebuildWorld('city'); });
+      }
+      closeSheet();
+      window.TrainAudioHooks.onLevelUp();
+      showToast(`Unlocked ${WORLD_DEFS[worldId].name}!`);
+      saveState();
+      if (worldId === 'city') openStory(2);
+      return true;
+    }
+    if (state.world !== worldId) {
+      rebuildWorld(worldId);
+      if (worldId === 'city') {
+        ensureSlotsLoaded([...LAZY_WORLD2_SLOTS]).then(() => { if (state.world === 'city') rebuildWorld('city'); });
+      }
+      showToast(`Switched to ${WORLD_DEFS[worldId].name}`);
+      saveState();
+    }
+    closeSheet();
+    return true;
+  }
+
+  /* Rewarded ad placeholder (easily replace body with real SDK callback) */
+  let adActive = false;
+  function showRewardedAd(onReward, label = '×2 Income Boost') {
+    if (adActive) return;
+    adActive = true;
+    const modal = document.getElementById('modal-ad');
+    const sub = document.getElementById('ad-sub');
+    const cd = document.getElementById('ad-countdown');
+    sub.textContent = `${label} — reward unlocks in…`;
+    let rem = AD_FAKE_SEC;
+    cd.textContent = String(rem);
+    modal.classList.add('open');
+
+    const tick = setInterval(() => {
+      rem -= 1;
+      if (rem <= 0) {
+        clearInterval(tick);
+        modal.classList.remove('open');
+        adActive = false;
+        onReward();
+      } else {
+        cd.textContent = String(rem);
+      }
+    }, 1000);
+  }
+
+  function activateX2Boost() {
+    showRewardedAd(() => {
+      state.adBoostUntil = Math.max(Date.now(), state.adBoostUntil || 0) + AD_BOOST_DURATION_SEC * 1000;
+      updateBoostUI();
+      updateHudCash();
+      showToast('⚡ ×2 Income active for 2 min!');
+      saveState();
+    }, '×2 Income for 2 minutes');
+  }
+
+  /* Daily login popup */
+  let chainStoryAfterDaily = false;
+  function openDailyModal(chainStory = false) {
+    chainStoryAfterDaily = chainStory;
+    const day = Math.max(1, Math.min(7, state.daily.day || 1));
+    document.getElementById('daily-sub').textContent = `Day ${day} of 7 — claim your bonus!`;
+    const grid = document.getElementById('daily-grid');
+    grid.innerHTML = '';
+    DAILY_REWARDS.forEach((amt, idx) => {
+      const d = idx + 1;
+      const cell = document.createElement('div');
+      cell.className = 'daily-day' + (d === day ? ' today' : '') + (d < day ? ' claimed' : '') + (d === 7 ? ' big' : '');
+      cell.innerHTML = `<div>Day ${d}</div><div class="dd-amt">${fmtCash(amt)}</div>`;
+      grid.appendChild(cell);
+    });
+    document.getElementById('modal-daily').classList.add('open');
+  }
+
+  function claimDailyReward() {
+    const day = Math.max(1, Math.min(7, state.daily.day || 1));
+    const reward = DAILY_REWARDS[day - 1] || 120;
+    addCash(reward);
+    state.daily.lastClaimDate = getTodayKey();
+    state.daily.day = (day % 7) + 1;
+    document.getElementById('modal-daily').classList.remove('open');
+    window.TrainAudioHooks.onPurchase();
+    showToast(`🎁 Daily reward: +${fmtCash(reward)}!`);
+    saveState();
+    if (chainStoryAfterDaily && !state.storySeen[1]) {
+      chainStoryAfterDaily = false;
+      setTimeout(() => openStory(1), 220);
+    }
+  }
+
+  /* Story modal */
+  let storyChapterId = 1;
+  let storyPanelIdx = 0;
+
+  function renderStoryPanel() {
+    const ch = STORY_CHAPTERS[storyChapterId];
+    if (!ch) return;
+    const p = ch.panels[storyPanelIdx];
+    const art = document.getElementById('story-art');
+    art.style.background = p.bg;
+    art.innerHTML = `
+      <div style="position:absolute;top:10px;left:12px;background:rgba(15,23,42,0.72);padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:0.06em;">${p.badge}</div>
+      <div style="font-size:74px;filter:drop-shadow(0 10px 18px rgba(0,0,0,0.45));">${p.emoji}</div>
+    `;
+    document.getElementById('story-title').textContent = p.title;
+    document.getElementById('story-text').textContent = p.text;
+    const dots = document.getElementById('story-dots');
+    dots.innerHTML = ch.panels.map((_, i) => `<span class="story-dot ${i === storyPanelIdx ? 'on' : ''}"></span>`).join('');
+    document.getElementById('btn-story-next').textContent = (storyPanelIdx >= ch.panels.length - 1) ? 'Done' : 'Next';
+  }
+
+  function openStory(chapterNum, force = false) {
+    const ch = STORY_CHAPTERS[chapterNum];
+    if (!ch) return false;
+    if (!force && state.storySeen[chapterNum]) return false;
+    storyChapterId = chapterNum;
+    storyPanelIdx = 0;
+    state.storySeen[chapterNum] = true; // never replay once opened
+    saveState();
+    renderStoryPanel();
+    document.getElementById('modal-story').classList.add('open');
+    return true;
+  }
+
+  /* First-time pulsing tutorial (5 short hints, shown once, skippable) */
+  const TUTORIAL_STEPS = [
+    { sheet: 'shop',     text: 'Tap Trains to buy locomotives and wagons.' },
+    { sheet: 'upgrades', text: 'Tap Upgrades to boost speed, cargo, and income.' },
+    { sheet: 'plots',    text: 'Tap Plots to extend your rail route.' },
+    { sheet: 'paint',    text: 'Tap Paint to customize your train colors.' },
+    { sheet: 'map',      text: 'Tap Map to unlock Nova Metroplex!' }
+  ];
+  let tutorialActive = false;
+  let tutorialIdx = 0;
+
+  function renderTutorialStep() {
+    document.querySelectorAll('.dock-btn').forEach(b => b.classList.remove('tut-target'));
+    const box = document.getElementById('tutorial-hint');
+    if (!tutorialActive || tutorialIdx >= TUTORIAL_STEPS.length) {
+      box.classList.remove('open');
+      return;
+    }
+    const step = TUTORIAL_STEPS[tutorialIdx];
+    document.getElementById('tut-step').textContent = `Tip ${tutorialIdx + 1} of ${TUTORIAL_STEPS.length}`;
+    document.getElementById('tut-msg').textContent = step.text;
+    document.getElementById('btn-tut-next').textContent = (tutorialIdx >= TUTORIAL_STEPS.length - 1) ? 'Got it' : 'Next';
+    const targetBtn = document.querySelector(`.dock-btn[data-sheet="${step.sheet}"]`);
+    if (targetBtn) targetBtn.classList.add('tut-target');
+    box.classList.add('open');
+  }
+
+  function startTutorial(force = false) {
+    if (!force && state.tutorialSeen) return false;
+    tutorialActive = true;
+    tutorialIdx = 0;
+    renderTutorialStep();
+    return true;
+  }
+
+  function finishTutorial() {
+    tutorialActive = false;
+    state.tutorialSeen = true;
+    document.querySelectorAll('.dock-btn').forEach(b => b.classList.remove('tut-target'));
+    document.getElementById('tutorial-hint').classList.remove('open');
+    saveState();
+  }
+
+  function closeStory() {
+    const chJustClosed = storyChapterId;
+    state.storySeen[storyChapterId] = true;
+    document.getElementById('modal-story').classList.remove('open');
+    saveState();
+    if (chJustClosed === 1 && !state.tutorialSeen) {
+      setTimeout(() => startTutorial(), 200);
+    }
+  }
+
+  /* Offline earnings modal */
+  let pendingOfflineAmt = 0;
+  function triggerOfflinePopup(elapsedSec) {
+    const sec = Math.max(0, Math.min(OFFLINE_MAX_SEC, Number(elapsedSec) || 0));
+    const rate = Math.max(3, estimateIncomePerSec());
+    pendingOfflineAmt = Math.max(15, Math.round(rate * sec * 0.6));
+    const mins = Math.floor(sec / 60);
+    const hrs = Math.floor(mins / 60);
+    const timeStr = hrs > 0 ? `${hrs}h ${mins % 60}m` : (mins > 0 ? `${mins}m` : `${Math.round(sec)}s`);
+    document.getElementById('offline-sub').textContent = `Away for ${timeStr}. Your trains kept hauling cargo!`;
+    document.getElementById('offline-amt').textContent = '+' + fmtCash(pendingOfflineAmt);
+    document.getElementById('modal-offline').classList.add('open');
+    return pendingOfflineAmt;
+  }
+
+  /* =========================================================================
+   * 6. BOTTOM SHEETS UI
+   * ========================================================================= */
+  let activeSheet = null;
+  let activeEmpireTab = 'quests';
+  function openSheet(name, empireTab = null) {
+    if (empireTab) activeEmpireTab = empireTab;
+    activeSheet = name;
+    document.querySelectorAll('.dock-btn').forEach(b => b.classList.toggle('active', b.dataset.sheet === name));
+    document.getElementById('sheet-backdrop').classList.add('open');
+    document.getElementById('sheet').classList.add('open');
+    renderActiveSheet();
+  }
+  function closeSheet() {
+    activeSheet = null;
+    document.querySelectorAll('.dock-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('sheet-backdrop').classList.remove('open');
+    document.getElementById('sheet').classList.remove('open');
+  }
+
+  function renderActiveSheet() {
+    if (!activeSheet) return;
+    const titleEl = document.getElementById('sheet-title');
+    const body = document.getElementById('sheet-body');
+    body.innerHTML = '';
+
+    if (activeSheet === 'shop') {
+      titleEl.textContent = '🚆 Locomotives & Wagons';
+      body.insertAdjacentHTML('beforeend', `<div class="sec-label">Locomotives</div>`);
+      for (const l of LOCO_CATALOG) {
+        const owned = state.ownedLocos.includes(l.id);
+        const active = state.activeLoco === l.id;
+        const canBuy = state.cash >= l.cost;
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.innerHTML = `
+          <div class="item-info">
+            <div class="item-name">${l.name} ${active ? '<span class="tag owned">Active</span>' : (owned ? '<span class="tag">Owned</span>' : '')}</div>
+            <div class="item-desc">${l.desc} • Spd ${l.speed} • ×${l.incomeMul}</div>
+          </div>
+          <button class="buy-btn ${active ? 'active-btn' : (owned ? 'secondary' : '')}" ${(!owned && !canBuy) ? 'disabled' : ''} data-loco="${l.id}">
+            ${active ? 'Active' : (owned ? 'Lead' : fmtCash(l.cost))}
+          </button>`;
+        card.querySelector('button').addEventListener('click', () => buyOrSelectLoco(l.id));
+        body.appendChild(card);
+      }
+      body.insertAdjacentHTML('beforeend', `<div class="sec-label">Wagons (Owned: ${getTotalWagons()})</div>`);
+      for (const w of WAGON_CATALOG) {
+        const cost = getWagonCost(w.id);
+        const count = state.wagons[w.id] || 0;
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.innerHTML = `
+          <div class="item-info">
+            <div class="item-name">${w.name} <span class="tag">×${count}</span></div>
+            <div class="item-desc">${w.desc} • +${w.capAdd} cap, +${Math.round(w.incAdd * 100)}% pay</div>
+          </div>
+          <button class="buy-btn" ${state.cash < cost ? 'disabled' : ''} data-wagon="${w.id}">${fmtCash(cost)}</button>`;
+        card.querySelector('button').addEventListener('click', () => buyWagon(w.id));
+        body.appendChild(card);
+      }
+    } else if (activeSheet === 'upgrades') {
+      titleEl.textContent = '⚡ Fleet Upgrades';
+      for (const u of UPGRADE_CATALOG) {
+        const lvl = state.upgrades[u.id] || 0;
+        const cost = getUpgradeCost(u.id);
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.innerHTML = `
+          <div class="item-info">
+            <div class="item-name">${u.icon} ${u.name} <span class="tag">LV ${lvl}</span></div>
+            <div class="item-desc">${u.desc}</div>
+          </div>
+          <button class="buy-btn" ${state.cash < cost ? 'disabled' : ''} data-upg="${u.id}">${fmtCash(cost)}</button>`;
+        card.querySelector('button').addEventListener('click', () => buyUpgrade(u.id));
+        body.appendChild(card);
+      }
+      body.insertAdjacentHTML('beforeend', `<div class="sec-label">Stations</div>`);
+      for (const st of activeStations) {
+        const lvl = state.stationLevels[st.id] || 1;
+        const cost = getStationUpgradeCost(st.id);
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.innerHTML = `
+          <div class="item-info">
+            <div class="item-name">🚉 ${st.name} <span class="tag owned">LV ${lvl}</span></div>
+            <div class="item-desc">+35% payout at this station per level.</div>
+          </div>
+          <button class="buy-btn" ${state.cash < cost ? 'disabled' : ''}>${fmtCash(cost)}</button>`;
+        card.querySelector('button').addEventListener('click', () => upgradeStation(st.id));
+        body.appendChild(card);
+      }
+    } else if (activeSheet === 'plots') {
+      titleEl.textContent = '🏗️ Track Expansion Plots';
+      const def = WORLD_DEFS[state.world];
+      for (const p of def.plots) {
+        const built = !!(state.plots[state.world] && state.plots[state.world][p.id]);
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.innerHTML = `
+          <div class="item-info">
+            <div class="item-name">${p.name} ${built ? '<span class="tag owned">Built</span>' : '<span class="tag">Locked</span>'}</div>
+            <div class="item-desc">Extends the railway loop and opens ${p.stName} (+28% route pay).</div>
+          </div>
+          <button class="buy-btn ${built ? 'active-btn' : ''}" ${(built || state.cash < p.cost) ? 'disabled' : ''}>
+            ${built ? 'Built' : fmtCash(p.cost)}
+          </button>`;
+        if (!built) card.querySelector('button').addEventListener('click', () => unlockPlot(p.id));
+        body.appendChild(card);
+      }
+    } else if (activeSheet === 'paint') {
+      titleEl.textContent = '🎨 Train Paint Shop';
+      const grid = document.createElement('div');
+      grid.className = 'paint-grid';
+      for (const p of PAINT_CATALOG) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'paint-card' + (state.paint === p.id ? ' selected' : '');
+        btn.dataset.paint = p.id;
+        btn.innerHTML = `<span class="swatch" style="background:${p.swatch}"></span><div><div style="font-size:13px;font-weight:800;">${p.name}</div><div style="font-size:10px;color:#94a3b8;">${state.paint === p.id ? 'Applied' : 'Tap to apply'}</div></div>`;
+        btn.addEventListener('click', () => applyPaint(p.id));
+        grid.appendChild(btn);
+      }
+      body.appendChild(grid);
+    } else if (activeSheet === 'map') {
+      titleEl.textContent = '🗺️ World Map';
+      for (const wid of ['desert', 'city']) {
+        const w = WORLD_DEFS[wid];
+        const unlocked = !!state.unlockedWorlds[wid];
+        const active = state.world === wid;
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.innerHTML = `
+          <div class="item-info">
+            <div class="item-name">${w.icon} ${w.name} ${active ? '<span class="tag owned">Current</span>' : (unlocked ? '<span class="tag">Open</span>' : '')}</div>
+            <div class="item-desc">${wid === 'city' ? 'Modern electric metropolis • ×2.2 payout' : 'Warm canyon valley • classic steam frontier'}</div>
+          </div>
+          <button class="buy-btn ${active ? 'active-btn' : (unlocked ? 'secondary' : '')}" ${(!unlocked && state.cash < w.unlockCost) ? 'disabled' : ''} data-world="${wid}">
+            ${active ? 'Here' : (unlocked ? 'Travel' : fmtCash(w.unlockCost))}
+          </button>`;
+        card.querySelector('button').addEventListener('click', () => switchWorld(wid));
+        body.appendChild(card);
+      }
+    } else if (activeSheet === 'empire') {
+      ensureDailyQuests();
+      checkAchievements();
+      titleEl.textContent = '🏆 Empire Hub';
+      const tabs = document.createElement('div');
+      tabs.className = 'sub-tabs';
+      for (const [tid, lbl] of [['quests', 'Quests'], ['ach', 'Achiev.'], ['stats', 'Stats'], ['rebirth', 'Rebirth']]) {
+        const tb = document.createElement('button');
+        tb.type = 'button';
+        tb.className = 'sub-tab' + (activeEmpireTab === tid ? ' on' : '');
+        tb.dataset.etab = tid;
+        tb.textContent = lbl;
+        tb.addEventListener('click', () => { activeEmpireTab = tid; renderActiveSheet(); });
+        tabs.appendChild(tb);
+      }
+      body.appendChild(tabs);
+
+      if (activeEmpireTab === 'quests') {
+        body.insertAdjacentHTML('beforeend', `<div class="sec-label">Daily Quests • Resets at local midnight</div>`);
+        for (const q of state.dailyQuests.quests) {
+          const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
+          const done = q.progress >= q.target;
+          const card = document.createElement('div');
+          card.className = 'item-card';
+          card.innerHTML = `
+            <div class="item-info">
+              <div class="item-name">${q.label} <span class="tag ${q.claimed ? 'owned' : ''}">${Math.min(q.progress, q.target)}/${q.target}</span></div>
+              <div class="item-desc">Reward: ${fmtCash(q.cash)} + ${q.gems} 💎</div>
+              <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
+            </div>
+            <button class="buy-btn ${q.claimed ? 'active-btn' : ''}" ${(q.claimed || !done) ? 'disabled' : ''} data-quest="${q.id}">
+              ${q.claimed ? 'Claimed' : (done ? 'Claim' : `${pct}%`)}
+            </button>`;
+          if (!q.claimed && done) card.querySelector('button').addEventListener('click', () => claimDailyQuest(q.id));
+          body.appendChild(card);
+        }
+      } else if (activeEmpireTab === 'ach') {
+        const doneCnt = ACHIEVEMENTS.filter(a => !!state.achievements[a.id]).length;
+        body.insertAdjacentHTML('beforeend', `<div class="sec-label">Achievements (${doneCnt}/${ACHIEVEMENTS.length})</div>`);
+        for (const a of ACHIEVEMENTS) {
+          const unlocked = !!state.achievements[a.id];
+          const cur = Math.min(a.target, a.metric());
+          const pct = Math.min(100, Math.round((cur / a.target) * 100));
+          const rew = a.reward.cash ? fmtCash(a.reward.cash) : `${a.reward.gems} 💎`;
+          const card = document.createElement('div');
+          card.className = 'item-card';
+          card.innerHTML = `
+            <div class="item-info">
+              <div class="item-name">${unlocked ? '✅' : '🔒'} ${a.name} <span class="tag ${unlocked ? 'owned' : ''}">${rew}</span></div>
+              <div class="item-desc">${a.desc}</div>
+              <div class="prog-bar"><div class="prog-fill" style="width:${unlocked ? 100 : pct}%"></div></div>
+            </div>`;
+          body.appendChild(card);
+        }
+      } else if (activeEmpireTab === 'stats') {
+        const tiles = [
+          ['Total Cash Earned', fmtCash(state.lifetimeCash)],
+          ['Deliveries', String(state.stats.deliveries || 0)],
+          ['Playtime', fmtDuration(state.stats.playtimeSec || 0)],
+          ['Trains Owned', `${state.ownedLocos.length} / ${LOCO_CATALOG.length}`],
+          ['Wagons Owned', String(getTotalWagons())],
+          ['Cargo Delivered', String(state.stats.cargoDelivered || 0)],
+          ['Plots Unlocked', `${getUnlockedPlotsCount()} / 6`],
+          ['Achievements', `${ACHIEVEMENTS.filter(a => !!state.achievements[a.id]).length} / ${ACHIEVEMENTS.length}`],
+          ['Gems', `💎 ${state.gems || 0}`],
+          ['Empire Points', `♻️ ${state.prestige.points || 0} (+${Math.round((getPrestigeMul() - 1) * 100)}%)`]
+        ];
+        const grid = document.createElement('div');
+        grid.className = 'stats-grid';
+        for (const [lbl, val] of tiles) {
+          grid.insertAdjacentHTML('beforeend', `<div class="stat-tile"><div class="stat-lbl">${lbl}</div><div class="stat-val">${val}</div></div>`);
+        }
+        body.appendChild(grid);
+      } else if (activeEmpireTab === 'rebirth') {
+        const gain = getPendingEmpirePoints();
+        const pct = Math.min(100, Math.round(((state.runLifetimeCash || 0) / PRESTIGE_MILESTONE) * 100));
+        body.insertAdjacentHTML('beforeend', `
+          <div class="item-card" style="flex-direction:column;align-items:stretch;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div class="item-name">♻️ Empire Points: ${state.prestige.points || 0}</div>
+              <span class="tag owned">+${Math.round((getPrestigeMul() - 1) * 100)}% Income</span>
+            </div>
+            <div class="item-desc">Run earnings: ${fmtCash(state.runLifetimeCash || 0)} / ${fmtCash(PRESTIGE_MILESTONE)} milestone • Rebirths: ${state.prestige.rebirths || 0}</div>
+            <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
+          </div>
+          <div class="prestige-box keep"><strong>Kept:</strong> Empire Points, bonus %, Gems, Achievements, Paint, Story, Tutorial, Settings &amp; Lifetime Stats.</div>
+          <div class="prestige-box reset"><strong>Reset:</strong> Cash, Trains, Wagons, Upgrades, Station Levels, Plots &amp; Nova Metroplex unlock.</div>
+          <button class="btn-lg btn-primary" id="btn-open-prestige" ${gain <= 0 ? 'disabled' : ''}>
+            ${gain > 0 ? `Empire Rebirth (+${gain} pts)` : `Locked (${fmtCash(PRESTIGE_MILESTONE)} run cash)`}
+          </button>`);
+        const ob = body.querySelector('#btn-open-prestige');
+        if (ob) ob.addEventListener('click', openPrestigeModal);
+      }
+    }
+  }
+
+  /* Wire UI buttons + global delegated UI click SFX */
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn && !btn.disabled) window.TrainAudioHooks.onClick();
+  });
+  document.querySelectorAll('.dock-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (tutorialActive && TUTORIAL_STEPS[tutorialIdx] && TUTORIAL_STEPS[tutorialIdx].sheet === btn.dataset.sheet) {
+        tutorialIdx += 1;
+        if (tutorialIdx >= TUTORIAL_STEPS.length) finishTutorial();
+        else renderTutorialStep();
+      }
+      if (activeSheet === btn.dataset.sheet) closeSheet();
+      else openSheet(btn.dataset.sheet);
+    });
+  });
+  document.getElementById('btn-tut-next').addEventListener('click', () => {
+    tutorialIdx += 1;
+    if (tutorialIdx >= TUTORIAL_STEPS.length) finishTutorial();
+    else renderTutorialStep();
+  });
+  document.getElementById('btn-tut-skip').addEventListener('click', finishTutorial);
+  document.getElementById('sheet-close').addEventListener('click', closeSheet);
+  document.getElementById('sheet-backdrop').addEventListener('click', closeSheet);
+  document.getElementById('btn-x2').addEventListener('click', activateX2Boost);
+  document.getElementById('btn-empire').addEventListener('click', () => {
+    if (activeSheet === 'empire') closeSheet();
+    else openSheet('empire');
+  });
+  document.getElementById('btn-prestige-cancel').addEventListener('click', () => {
+    document.getElementById('modal-prestige').classList.remove('open');
+  });
+  document.getElementById('btn-prestige-confirm').addEventListener('click', confirmEmpireRebirth);
+  document.getElementById('btn-follow').addEventListener('click', () => setFollowMode(!camState.follow));
+
+  document.getElementById('btn-daily-claim').addEventListener('click', claimDailyReward);
+  document.getElementById('btn-story-next').addEventListener('click', () => {
+    const ch = STORY_CHAPTERS[storyChapterId];
+    if (storyPanelIdx < ch.panels.length - 1) {
+      storyPanelIdx += 1;
+      renderStoryPanel();
+    } else {
+      closeStory();
+    }
+  });
+  document.getElementById('btn-story-skip').addEventListener('click', closeStory);
+
+  document.getElementById('btn-offline-claim').addEventListener('click', () => {
+    addCash(pendingOfflineAmt);
+    document.getElementById('modal-offline').classList.remove('open');
+    window.TrainAudioHooks.onPurchase();
+    showToast(`Claimed +${fmtCash(pendingOfflineAmt)}!`);
+    pendingOfflineAmt = 0;
+    saveState();
+  });
+  document.getElementById('btn-offline-double').addEventListener('click', () => {
+    const amt = pendingOfflineAmt;
+    document.getElementById('modal-offline').classList.remove('open');
+    showRewardedAd(() => {
+      addCash(amt * 2);
+      window.TrainAudioHooks.onPurchase();
+      showToast(`🎉 Doubled! +${fmtCash(amt * 2)}`);
+      pendingOfflineAmt = 0;
+      saveState();
+    }, 'Double Offline Earnings');
+  });
+
+  // Settings modal
+  function syncAudioSettingsUI() {
+    const sBtn = document.getElementById('btn-toggle-sound');
+    sBtn.classList.toggle('on', !!state.settings.sound);
+    sBtn.textContent = state.settings.sound ? 'On' : 'Off';
+    const mBtn = document.getElementById('btn-toggle-music');
+    mBtn.classList.toggle('on', !!state.settings.music);
+    mBtn.textContent = state.settings.music ? 'On' : 'Off';
+    const pct = Math.round(Math.max(0, Math.min(1, state.settings.musicVolume ?? 0.35)) * 100);
+    document.getElementById('input-music-vol').value = String(pct);
+    document.getElementById('music-vol-label').textContent = pct + '%';
+    const hBtn = document.getElementById('btn-toggle-haptics');
+    if (hBtn) {
+      const hOn = state.settings.haptics !== false;
+      hBtn.classList.toggle('on', hOn);
+      hBtn.textContent = hOn ? 'On' : 'Off';
+    }
+    const dBtn = document.getElementById('btn-toggle-daynight');
+    if (dBtn) {
+      const dOn = state.settings.dayNight !== false;
+      dBtn.classList.toggle('on', dOn);
+      dBtn.textContent = dOn ? 'On' : 'Off';
+    }
+  }
+  const settingsModal = document.getElementById('modal-settings');
+  document.getElementById('btn-settings').addEventListener('click', () => {
+    settingsModal.classList.add('open');
+    syncAudioSettingsUI();
+    document.getElementById('btn-reset-progress').dataset.armed = '';
+    document.getElementById('btn-reset-progress').textContent = 'Reset Progress';
+  });
+  document.getElementById('btn-settings-close').addEventListener('click', () => settingsModal.classList.remove('open'));
+  document.getElementById('btn-toggle-haptics').addEventListener('click', () => {
+    state.settings.haptics = !(state.settings.haptics !== false);
+    syncAudioSettingsUI();
+    if (state.settings.haptics) triggerHaptic(14);
+    saveState();
+  });
+  document.getElementById('btn-toggle-daynight').addEventListener('click', () => {
+    state.settings.dayNight = !(state.settings.dayNight !== false);
+    syncAudioSettingsUI();
+    applyDayNightLighting();
+    saveState();
+  });
+  document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+    state.settings.sound = !state.settings.sound;
+    syncAudioSettingsUI();
+    AudioEngine.applySettings();
+    saveState();
+  });
+  document.getElementById('btn-toggle-music').addEventListener('click', () => {
+    state.settings.music = !state.settings.music;
+    syncAudioSettingsUI();
+    AudioEngine.applySettings();
+    saveState();
+  });
+  document.getElementById('input-music-vol').addEventListener('input', (e) => {
+    const pct = Math.max(0, Math.min(100, Number(e.currentTarget.value) || 0));
+    state.settings.musicVolume = pct / 100;
+    document.getElementById('music-vol-label').textContent = pct + '%';
+    AudioEngine.applySettings();
+    saveState();
+  });
+  document.querySelectorAll('.qual-pill[data-q]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applyQuality(Number(btn.dataset.q));
+      saveState();
+    });
+  });
+  document.getElementById('btn-settings-follow').addEventListener('click', () => setFollowMode(!camState.follow));
+  document.getElementById('btn-save-now').addEventListener('click', () => { saveState(); showToast('Saved!'); });
+  document.getElementById('btn-reset-progress').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    if (btn.dataset.armed !== '1') {
+      btn.dataset.armed = '1';
+      btn.textContent = 'Tap again to confirm reset';
+      return;
+    }
+    localStorage.removeItem(SAVE_KEY);
+    state = createFreshState();
+    ensureDailyQuests();
+    applyQuality(state.settings.quality);
+    syncAudioSettingsUI();
+    AudioEngine.applySettings();
+    updateHudCash(true);
+    updateEmpireNotifDot();
+    rebuildWorld('desert');
+    settingsModal.classList.remove('open');
+    showToast('Progress reset');
+    openDailyModal(true);
+  });
+
+  /* =========================================================================
+   * 7. MODEL LOADING (ALL 21 SLOTS, LAZY WORLD-2 GLBs, SAFE FALLBACKS) & BOOT
+   * ========================================================================= */
+  const inflightSlots = new Map();
+
+  async function loadSingleSlot(slot) {
+    if (FALLBACK_ONLY_SLOTS.has(slot)) {
+      modelRegistry[slot] = { name: slot, loaded: true, lazy: false, isFallback: true, proto: makeFallback(slot), source: 'box-fallback' };
+      return modelRegistry[slot];
+    }
+    if (modelRegistry[slot] && modelRegistry[slot].loaded && !modelRegistry[slot].lazy) {
+      return modelRegistry[slot];
+    }
+    if (inflightSlots.has(slot)) return inflightSlots.get(slot);
+    const p = (async () => {
+      try {
+        const resp = await fetch(`./assets/${slot}.glb`);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const buf = await resp.arrayBuffer();
+        const parsed = await parseGLB(buf, './assets/');
+        modelRegistry[slot] = { name: slot, loaded: true, lazy: false, isFallback: false, proto: normalizeModel(parsed, slot), source: `./assets/${slot}.glb` };
+      } catch (err) {
+        modelRegistry[slot] = { name: slot, loaded: true, lazy: false, isFallback: true, proto: makeFallback(slot), source: 'box-fallback' };
+      } finally {
+        inflightSlots.delete(slot);
+      }
+      return modelRegistry[slot];
+    })();
+    inflightSlots.set(slot, p);
+    return p;
+  }
+
+  async function ensureSlotsLoaded(slots) {
+    const need = slots.filter(s => MODEL_SLOTS.includes(s) && (!modelRegistry[s] || !modelRegistry[s].loaded));
+    if (!need.length) return 0;
+    await Promise.all(need.map(loadSingleSlot));
+    return need.length;
+  }
+
+  async function loadAllModels() {
+    const fill = document.getElementById('load-fill');
+    const status = document.getElementById('load-status');
+    const eagerSlots = [];
+    for (const slot of MODEL_SLOTS) {
+      const needNow = state.world === 'city'
+        || !LAZY_WORLD2_SLOTS.has(slot)
+        || state.ownedLocos.some(id => getLocoDef(id).model === slot);
+      if (needNow) {
+        eagerSlots.push(slot);
+      } else {
+        // Register lazy World 2 slot immediately with fallback placeholder (zero boot transfer!)
+        modelRegistry[slot] = { name: slot, loaded: false, lazy: true, isFallback: false, proto: makeFallback(slot), source: `./assets/${slot}.glb (lazy)` };
+      }
+    }
+    let done = 0;
+    await Promise.all(eagerSlots.map(async (slot) => {
+      await loadSingleSlot(slot);
+      done += 1;
+      const pct = Math.round((done / eagerSlots.length) * 100);
+      if (fill) fill.style.width = pct + '%';
+      if (status) status.textContent = `Loading models… ${done}/${eagerSlots.length}`;
+    }));
+  }
+
+  /* Safe Service Worker update toast */
+  let waitingSW = null;
+  function showUpdateToast(worker) {
+    if (worker) waitingSW = worker;
+    const ut = document.getElementById('update-toast');
+    if (ut) ut.classList.add('show');
+  }
+  document.getElementById('update-toast').addEventListener('click', () => {
+    if (waitingSW) {
+      waitingSW.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      location.reload();
+    }
+  });
+
+  /* Public API exposed for inspection and automated tests */
+  window.TrainGame = {
+    get state() { return state; },
+    r3d: {
+      scene, camera, renderer,
+      get models() { return modelRegistry; },
+      get route() { return routeCurve; },
+      get routeLength() { return routeLen; },
+      get stations() { return activeStations; },
+      get trains() { return trainEntities; },
+      get qualityTier() { return activeQuality; },
+      get pixelRatio() { return renderer.getPixelRatio(); },
+      get renderFrameCount() { return renderFrameCount; },
+      get fps() { return currentFps; },
+      get followTrain() { return camState.follow; },
+      get camTarget() { return camState.target; },
+      get camZoom() { return camState.zoom; },
+      setQuality: applyQuality,
+      ensureModels: ensureSlotsLoaded,
+      setFollow: setFollowMode,
+      switchWorld,
+      unlockPlot,
+      applyPaint,
+      buyLoco: buyOrSelectLoco,
+      buyWagon,
+      buyUpgrade,
+      openSheet,
+      closeSheet,
+      activateX2Boost,
+      save: saveState
+    },
+    story(n, force = false) { return openStory(n, force); },
+    offline(seconds) { return triggerOfflinePopup(seconds); },
+    tutorial(force = false) { return startTutorial(force); },
+    fmtCash,
+    progression: {
+      checkAchievements,
+      claimDailyQuest,
+      openPrestigeModal,
+      confirmEmpireRebirth,
+      getPendingEmpirePoints,
+      get achievementsCount() { return ACHIEVEMENTS.length; },
+      get milestone() { return PRESTIGE_MILESTONE; }
+    },
+    get audio() { return AudioEngine.status; },
+    atmosphere: {
+      get phase() { return dayNightPhase; },
+      get nightFactor() { return nightFactor; },
+      get weather() { return curWeatherType; },
+      get dayNightEnabled() { return state.settings.dayNight !== false; },
+      get lampsCount() { return lampCount; },
+      get birdsCount() { return ambientBirds.length; },
+      get tumbleweedsCount() { return ambientWeeds.length; },
+      setPhase(p) { dayNightPhase = ((Number(p) || 0) % 1 + 1) % 1; applyDayNightLighting(); }
+    },
+    showUpdateToast,
+    AD_FAKE_SEC
+  };
+
+  async function boot() {
+    const hadSave = loadState();
+    ensureDailyQuests();
+    applyQuality(state.settings.quality);
+    syncAudioSettingsUI();
+    updateHudCash(true);
+    updateEmpireNotifDot();
+
+    await loadAllModels();
+    rebuildWorld(state.world);
+    updateBoostUI();
+    requestAnimationFrame(animate);
+
+    // Hide loading screen smoothly
+    const ls = document.getElementById('loading-screen');
+    setTimeout(() => {
+      ls.classList.add('hidden');
+      ls.style.display = 'none';
+    }, 180);
+
+    // Register service worker for offline boot with safe user-confirmed update flow
+    if ('serviceWorker' in navigator) {
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          showUpdateToast(reg.waiting);
+        }
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              showUpdateToast(nw);
+            }
+          });
+        });
+      }).catch(() => {});
+    }
+
+    // Autosave every 5s + midnight quest rollover check + on hide
+    saveTimer = setInterval(() => { ensureDailyQuests(); saveState(); }, SAVE_INTERVAL_MS);
+    window.addEventListener('beforeunload', saveState);
+    document.addEventListener('visibilitychange', () => {
+      AudioEngine.handleVisibility();
+      if (document.visibilityState === 'hidden') saveState();
+    });
+
+    // Welcome flow: Daily -> Story Ch1 (fresh), or Offline popup (returning)
+    const elapsedSec = hadSave ? (Date.now() - (state.lastSave || Date.now())) / 1000 : 0;
+    if (!hadSave) {
+      openDailyModal(true);
+    } else if (elapsedSec >= OFFLINE_MIN_SEC) {
+      triggerOfflinePopup(elapsedSec);
+    } else if (isDailyAvailable()) {
+      openDailyModal(!state.storySeen[1]);
+    } else if (!state.storySeen[1]) {
+      openStory(1);
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
